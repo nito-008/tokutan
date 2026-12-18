@@ -74,7 +74,7 @@ export const RequirementTree: Component<RequirementTreeProps> = (props) => {
           <AccordionTrigger class="hover:no-underline">
             <div class="flex items-center gap-3 w-full">
               <Circle class="size-4 text-gray-300" />
-              <span class="font-medium">算入されなかった科目</span>
+              <span class="font-medium">該当しない科目</span>
               <span class="text-sm text-muted-foreground ml-auto mr-4">
                 {(props.unmatchedCourses ?? []).length}件
               </span>
@@ -86,7 +86,7 @@ export const RequirementTree: Component<RequirementTreeProps> = (props) => {
                 {(course) => <CourseItem course={course} showGrades={props.showGrades} />}
               </For>
               <Show when={(props.unmatchedCourses ?? []).length === 0}>
-                <p class="text-sm text-muted-foreground">算入されなかった科目はありません</p>
+                <p class="text-sm text-muted-foreground">該当しない科目はありません</p>
               </Show>
             </div>
           </AccordionContent>
@@ -124,9 +124,6 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
         </span>
       </div>
 
-      <Show when={props.definition?.notes}>
-        <p class="text-sm text-muted-foreground">{props.definition?.notes}</p>
-      </Show>
       <div class="space-y-4">
         {props.subcategory.subcategoryType === "required" ? (
           <div class="space-y-4">
@@ -198,7 +195,6 @@ const ConditionBlock: Component<ConditionBlockProps> = (props) => {
     <div class="space-y-2">
       <Show when={props.showHeader !== false}>
         <div class="flex items-center gap-3 text-sm">
-          <StatusIcon isSatisfied={props.groupStatus.isSatisfied} />
           <span class="whitespace-pre-line">{description}</span>
           <span class="text-xs text-muted-foreground ml-auto mr-4">
             {formatCreditDisplay(
@@ -266,12 +262,6 @@ const formatGroupConditionLabel = (group?: RequirementGroup): string => {
     parts.push(specificCourseNames.join("、"));
   }
 
-  if (rules?.allowedPrefixes?.length)
-    parts.push(`科目番号は${rules.allowedPrefixes.join("・")}で始まるものに限る`);
-  if (rules?.maxCoursesPerCategory) parts.push(`各区分${rules.maxCoursesPerCategory}科目まで`);
-  for (const alternative of group.alternativeRules ?? []) {
-    parts.push(`または ${formatGroupConditionLabel({ id: group.id, includeRules: alternative })}`);
-  }
   // Exclude conditions
   const excludeParts: string[] = [];
   if (excludePrefixes.length) {
@@ -302,9 +292,7 @@ const CourseItem: Component<{ course: MatchedCourse; showGrades?: boolean }> = (
       <span class={props.course.isUnregistered ? "text-muted-foreground" : ""}>
         {props.course.courseName}
       </span>
-      <span class="text-xs text-muted-foreground">
-        {props.course.courseId || (props.course.grade === "認" ? "認定・番号なし" : "")}
-      </span>
+      <span class="text-xs text-muted-foreground">{props.course.courseId}</span>
       <span class="text-muted-foreground">({props.course.credits}単位)</span>
       <GradeBadge
         grade={props.course.grade}
