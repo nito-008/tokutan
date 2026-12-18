@@ -1,0 +1,123 @@
+import type {
+  Course,
+  IncludeRules,
+  MatchedCourse,
+  RequirementGroup,
+  UserCourseRecord,
+} from "~/types";
+import { type CourseTypeMasterNode, getCourseIdsFromCategory } from "../db/courseTypeMaster";
+
+/** @returns 全半角と余分な空白を揃えた名前。卒業研究Aとaは区別する。 */
+export function normalizeName(name: string): string {
+  return name.normalize("NFKC").replace(/\s+/g, " ").trim();
+}
+
+/** @returns 同じ科目番号の再履修では合格を優先した、判定対象の一覧 */
+export function uniqueRecords(records: UserCourseRecord[]): UserCourseRecord[] {
+  const rank = (c: MatchedCourse) => (c.isPassed ? 0 : c.isInProgress ? 1 : 2);
+  const sorted = [...records].sort(
+    (a, b) => rank(a) - rank(b) || b.credits - a.credits || a.courseId.localeCompare(b.courseId),
+  );
+  const unique = new Map<string, UserCourseRecord>();
+  for (const record of sorted) {
+    if (!unique.has(record.courseId)) unique.set(record.courseId, record);
+  }
+  return [...unique.values()];
+}
+
+/** @returns 区分の科目番号を展開した照合条件と、各区分の科目一覧 */
+export function compileRule(
+  rule: IncludeRules | undefined,
+  master: CourseTypeMasterNode[],
+  defaultMatch: boolean,
+) {
+  const names = new Set(rule?.courseNames?.map(normalizeName).filter(Boolean));
+  const prefixes = rule?.prefixes?.map((p) => p.trim()).filter(Boolean) ?? [];
+  const categories = (rule?.categories ?? [])
+    .filter((c) => c.majorCategory)
+    .map(
+      (c) =>
+        new Set(
+          getCourseIdsFromCategory(master, c.majorCategory, c.middleCategory, c.minorCategory),
+        ),
+    );
+  const empty = !names.size && !prefixes.length && !categories.length;
+  const matches = (course: MatchedCourse) =>
+    allowed(course.courseId, rule) &&
+    ((empty && defaultMatch) ||
+      names.has(normalizeName(course.courseName)) ||
+      names.has(course.courseId) ||
+      prefixes.some((p) => course.courseId.startsWith(p)) ||
+      categories.some((ids) => ids.has(course.courseId)));
+  return { matches, categories };
+}
+
+/** @returns 他学類の同名科目を除くための番号制約を満たすか */
+function allowed(id: string, rule?: IncludeRules): boolean {
+  return !rule?.allowedPrefixes?.length || rule.allowedPrefixes.some((p) => id.startsWith(p));
+}
+
+/** @returns 必修科目ごとに履修記録を1件、未履修なら表示用の科目情報を返す */
+export function namedRequirements(
+  group: RequirementGroup,
+  records: UserCourseRecord[],
+  catalog: Course[],
+  used: Set<string>,
+  preferred?: string[],
+): MatchedCourse[] {
+  const rules = group.includeRules;
+  const matches: MatchedCourse[] = [];
+  for (const [index, raw] of (rules?.courseNames ?? []).entries()) {
+    const names = raw.split(",").map(normalizeName).filter(Boolean);
+    if (!names.length) continue;
+    const accepts = (id: string, name: string) =>
+      allowed(id, rules) && (names.includes(id) || names.includes(normalizeName(name)));
+    const expected = group.courseCredits?.[index];
+    const record = records.find(
+      (c) =>
+        !used.has(c.courseId) && accepts(c.courseId, c.courseName) && c.credits >= (expected ?? 0),
+    );
+    if (record) {
+      used.add(record.courseId);
+      matches.push(record);
+      continue;
+    }
+    const choices = catalog.filter((c) => accepts(c.id, c.name));
+    const course = choices.find((c) => preferred?.some((p) => c.id.startsWith(p))) ?? choices[0];
+    matches.push({
+      courseId: course?.id ?? "",
+      courseName: course?.name ?? names[0],
+      credits: expected ?? course?.credits ?? 0,
+      grade: "未履修",
+      isPassed: false,
+      isInProgress: false,
+      isUnregistered: true,
+    });
+  }
+  return matches;
+}
+
+/** @returns 上限内で目標以上になる最小の組合せ。届かない場合は最大の組合せ */
+export function selectCredits(
+  records: UserCourseRecord[],
+  target: number,
+  limit: number,
+): UserCourseRecord[] {
+  if (target <= 0 || limit <= 0) return [];
+  if (limit === Infinity && target === Infinity) return records;
+  // CSV順に詰めると、例えば上限4に対する3・2・2単位で1単位が余る。
+  const choices = new Map<number, UserCourseRecord[]>([[0, []]]);
+  for (const course of records) {
+    // 追加中の組合せまで反復すると同じ科目を複数回使ってしまう。
+    const previous = Array.from(choices);
+    for (const [sum, selected] of previous) {
+      const next = sum + course.credits;
+      if (sum >= target || next > limit || choices.has(next)) continue;
+      const result = [...selected, course];
+      if (next === target) return result;
+      choices.set(next, result);
+    }
+  }
+  const totals = [...choices.keys()].sort((a, b) => a - b);
+  return choices.get(totals.find((n) => n >= target) ?? totals[totals.length - 1]) ?? [];
+}

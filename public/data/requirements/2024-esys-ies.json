@@ -28,16 +28,25 @@
                   "工学システム基礎実験A",
                   "工学システム基礎実験B",
                   "知的・機能工学システム実験",
-                  "卒業研究A",
-                  "卒業研究B",
+                  "卒業研究A,卒業研究a",
+                  "卒業研究B,卒業研究b",
                   "工学者のための倫理",
-                  "専門英語A",
-                  "専門英語B",
-                  "専門英語演習"
-                ]
-              }
+                  "専門英語A"
+                ],
+                "allowedPrefixes": ["FG"]
+              },
+              "requiredCredits": 23
+            },
+            {
+              "id": "grup_zDG-Mh_5ewGtg6j_TE3jU",
+              "includeRules": {
+                "courseNames": ["専門英語B", "専門英語演習"],
+                "allowedPrefixes": ["FG20"]
+              },
+              "requiredCredits": 2
             }
-          ]
+          ],
+          "notes": "専門英語B・専門英語演習はFG20で始まる科目を履修してください。卒業研究Aとb、Bとaはそれぞれ同一学期に履修できません。早期卒業の特別卒業研究は個別に確認してください。"
         },
         {
           "id": "sbct_Jk0RKeAxGkz6PcYZUs3j-",
@@ -83,7 +92,8 @@
                 "courseNames": ["工学システム概論"]
               }
             }
-          ]
+          ],
+          "notes": "FJで始まる科目は学類長が指定したものだけが対象です。自動判定には含めていません。"
         }
       ]
     },
@@ -126,10 +136,13 @@
                   "複素解析",
                   "プログラミング序論A",
                   "プログラミング序論B"
-                ]
-              }
+                ],
+                "allowedPrefixes": ["FA", "FC", "FG"]
+              },
+              "requiredCredits": 31
             }
-          ]
+          ],
+          "notes": "総合学域群からの移行前に修得した微分積分A・線形代数Aの読み替えは、学類に確認してください。"
         }
       ]
     },
@@ -142,20 +155,22 @@
           "type": "required",
           "groups": [
             {
-              "id": "grup_u8Lobaal3jlv5hSdVQ9dx",
-              "includeRules": {
-                "courseNames": [""]
-              }
-            },
-            {
               "id": "grup_iobbKRVFbqrhuIJRh2oGL",
-              "requiredCredits": 2,
+              "requiredCredits": 1,
               "includeRules": {
                 "categories": [
                   {
                     "majorCategory": "総合科目",
                     "middleCategory": "ファーストイヤーセミナー"
-                  },
+                  }
+                ]
+              }
+            },
+            {
+              "id": "grup_F1cAMlIwQhI5jS9bV9wHB",
+              "requiredCredits": 1,
+              "includeRules": {
+                "categories": [
                   {
                     "majorCategory": "総合科目",
                     "middleCategory": "学問への誘い"
@@ -165,24 +180,12 @@
             },
             {
               "id": "grup_HpVNSrozkVOwrGDPzQfgt",
-              "requiredCredits": 3,
+              "requiredCredits": 0.5,
               "includeRules": {
                 "categories": [
                   {
                     "majorCategory": "体育",
-                    "middleCategory": "人文、比文、日日、応理、工シス、社工、総学1,2組（春学期1年次）"
-                  },
-                  {
-                    "majorCategory": "体育",
-                    "middleCategory": "人文、比文、日日、応理、工シス、社工、総学1,2組（秋学期1年次）"
-                  },
-                  {
-                    "majorCategory": "体育",
                     "middleCategory": "生物、地球、数学、物理、化学、創成、医学、看護、医療、芸術、総学3,4組（春学期1年次）"
-                  },
-                  {
-                    "majorCategory": "体育",
-                    "middleCategory": "生物、地球、数学、物理、化学、創成、医学、看護、医療、芸術、総学3,4組（秋学期1年次）"
                   },
                   {
                     "majorCategory": "体育",
@@ -190,16 +193,60 @@
                   },
                   {
                     "majorCategory": "体育",
+                    "middleCategory": "人文、比文、日日、応理、工シス、社工、総学1,2組（春学期1年次）"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "grup_rGnZeWPWT1uNQY43WAu3U",
+              "requiredCredits": 0.5,
+              "includeRules": {
+                "categories": [
+                  {
+                    "majorCategory": "体育",
+                    "middleCategory": "生物、地球、数学、物理、化学、創成、医学、看護、医療、芸術、総学3,4組（秋学期1年次）"
+                  },
+                  {
+                    "majorCategory": "体育",
                     "middleCategory": "社会、国際、教育、心理、障害、資源、情報、知識、総学5,6組（秋学期1年次）"
                   },
                   {
                     "majorCategory": "体育",
+                    "middleCategory": "人文、比文、日日、応理、工シス、社工、総学1,2組（秋学期1年次）"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "grup_qiPZVR4pik7DfRYwLtHhF",
+              "requiredCredits": 0.5,
+              "includeRules": {
+                "categories": [
+                  {
+                    "majorCategory": "体育",
                     "middleCategory": "国際、生物、地球、応理、工シス、看護（春学期2年次）"
-                  },
+                  }
+                ]
+              }
+            },
+            {
+              "id": "grup_0BuWF-szMWw2OsK_TFX7I",
+              "requiredCredits": 0.5,
+              "includeRules": {
+                "categories": [
                   {
                     "majorCategory": "体育",
                     "middleCategory": "国際、生物、地球、応理、工シス、看護（秋学期2年次）"
-                  },
+                  }
+                ]
+              }
+            },
+            {
+              "id": "grup_EaaGyy1emGYAmeWpD9aMT",
+              "requiredCredits": 1,
+              "includeRules": {
+                "categories": [
                   {
                     "majorCategory": "体育",
                     "middleCategory": "工シス、応理（春学期3年次）"
@@ -207,33 +254,67 @@
                   {
                     "majorCategory": "体育",
                     "middleCategory": "工シス、応理（秋学期3年次）"
-                  },
-                  {
-                    "majorCategory": "体育",
-                    "middleCategory": "工シス、応理3年次（必修・集中）"
                   }
-                ]
-              }
+                ],
+                "maxCoursesPerCategory": 1
+              },
+              "alternativeRules": [
+                {
+                  "categories": [
+                    {
+                      "majorCategory": "体育",
+                      "middleCategory": "工シス、応理3年次（必修・集中）"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "id": "grup_-SRUPmF3zzMHI-Wf2s08K",
               "requiredCredits": 4,
               "includeRules": {
+                "allowedPrefixes": ["31"],
+                "courseNames": [
+                  "English Reading Skills I",
+                  "English Reading Skills II",
+                  "English Presentation Skills I",
+                  "English Presentation Skills II"
+                ]
+              },
+              "courseCredits": [1, 1, 1, 1]
+            },
+            {
+              "id": "grup_jETm0t8zoODDBE-Q2XQxE",
+              "requiredCredits": 1,
+              "includeRules": {
                 "categories": [
                   {
-                    "majorCategory": "外国語",
-                    "middleCategory": "英語"
+                    "majorCategory": "情報",
+                    "middleCategory": "情報リテラシー（講義）"
                   }
                 ]
               }
             },
             {
-              "id": "grup_jETm0t8zoODDBE-Q2XQxE",
-              "requiredCredits": 4,
+              "id": "grup_WuYpZ07unPmtTbMgHWehC",
+              "requiredCredits": 1,
               "includeRules": {
                 "categories": [
                   {
-                    "majorCategory": "情報"
+                    "majorCategory": "情報",
+                    "middleCategory": "情報リテラシー（演習）"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "grup_bqPrLJ7a1u8spWdY2s3er",
+              "requiredCredits": 2,
+              "includeRules": {
+                "categories": [
+                  {
+                    "majorCategory": "情報",
+                    "middleCategory": "データサイエンス"
                   }
                 ]
               }
@@ -271,20 +352,9 @@
                   {
                     "majorCategory": "体育"
                   }
-                ],
-                "courseNames": [],
-                "prefixes": [""]
-              },
-              "maxCredits": 1,
-              "excludeRules": {
-                "prefixes": [""],
-                "courseNames": [],
-                "categories": [
-                  {
-                    "majorCategory": ""
-                  }
                 ]
-              }
+              },
+              "maxCredits": 1
             },
             {
               "id": "grup_Xw_oO8O4oHF-T-2Xt8NBc",
@@ -292,7 +362,28 @@
               "includeRules": {
                 "categories": [
                   {
-                    "majorCategory": "外国語"
+                    "majorCategory": "外国語",
+                    "middleCategory": "ドイツ語"
+                  },
+                  {
+                    "majorCategory": "外国語",
+                    "middleCategory": "フランス語"
+                  },
+                  {
+                    "majorCategory": "外国語",
+                    "middleCategory": "中国語"
+                  },
+                  {
+                    "majorCategory": "外国語",
+                    "middleCategory": "ロシア語"
+                  },
+                  {
+                    "majorCategory": "外国語",
+                    "middleCategory": "スペイン語"
+                  },
+                  {
+                    "majorCategory": "外国語",
+                    "middleCategory": "韓国語"
                   }
                 ]
               },
@@ -331,18 +422,6 @@
       "name": "基礎科目関連科目",
       "subcategories": [
         {
-          "id": "sbct_kTh48xkUKV3Ujw5HEcZE8",
-          "type": "required",
-          "groups": [
-            {
-              "id": "grup_v1QOzLS5BpsXb064Vu6p3",
-              "includeRules": {
-                "courseNames": []
-              }
-            }
-          ]
-        },
-        {
           "id": "sbct_jgsLSxetEc4RF88ZnHeyE",
           "type": "elective",
           "minCredits": 6,
@@ -350,7 +429,7 @@
           "groups": [
             {
               "id": "grup_nU9vE0VT7JbtUWycqMLOx",
-              "minCredits": 0,
+              "minCredits": 6,
               "excludeRules": {
                 "prefixes": [
                   "FA",
@@ -362,10 +441,49 @@
                   "GB2",
                   "GB3",
                   "GB4",
-                  "FBA14",
+                  "FBA146",
+                  "FBA147",
+                  "FBA148",
+                  "FBA149",
                   "FBA15",
                   "FBA16",
                   "GA15"
+                ],
+                "categories": [
+                  {
+                    "majorCategory": "総合科目"
+                  },
+                  {
+                    "majorCategory": "体育"
+                  },
+                  {
+                    "majorCategory": "外国語"
+                  },
+                  {
+                    "majorCategory": "情報"
+                  },
+                  {
+                    "majorCategory": "国語"
+                  },
+                  {
+                    "majorCategory": "芸術"
+                  },
+                  {
+                    "majorCategory": "博物館"
+                  },
+                  {
+                    "majorCategory": "教職"
+                  },
+                  {
+                    "majorCategory": "自由科目（特設）"
+                  }
+                ]
+              },
+              "includeRules": {
+                "categories": [
+                  {
+                    "majorCategory": "専門基礎科目・専門科目"
+                  }
                 ]
               }
             },
@@ -373,7 +491,8 @@
               "id": "grup_zgQJHYoJ2iF3rWc31kpYT",
               "minCredits": 0,
               "includeRules": {
-                "courseNames": ["工学システム概論"]
+                "courseNames": ["工学システム概論"],
+                "allowedPrefixes": ["FG"]
               },
               "maxCredits": 1
             },
@@ -410,7 +529,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "notes": "他学群・他学類の科目だけで6単位以上が必要です。工学システム概論、博物館・教職に関する科目、特設自由科目はこの6単位に含めません。"
         }
       ]
     }

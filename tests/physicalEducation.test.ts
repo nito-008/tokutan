@@ -37,7 +37,11 @@ for (const file of readdirSync(directory).filter((name) => name.endsWith(".json"
 
   test(`${file} の要件が参照する科目区分はすべて公式データに存在する`, () => {
     for (const group of groups) {
-      for (const rules of [group.includeRules, group.excludeRules]) {
+      for (const rules of [
+        group.includeRules,
+        group.excludeRules,
+        ...(group.alternativeRules ?? []),
+      ]) {
         for (const entry of rules?.categories ?? []) {
           if (!entry.majorCategory) continue;
           const ids = getCourseIdsFromCategory(
@@ -66,13 +70,13 @@ for (const file of readdirSync(directory).filter((name) => name.endsWith(".json"
       isInProgress: false,
     }));
     const result = calculateRequirementStatus(requirements, records, courses, master);
-    const sports = groups.find((group) =>
-      group.includeRules?.categories?.some((entry) => entry.majorCategory === "体育"),
-    );
+    const common = result.categoryStatuses.find((c) => c.categoryName === "基礎科目共通科目");
+    const type = requirements.department === "工学システム学類" ? "required" : "elective";
+    const sports = common?.subcategoryStatuses.find((s) => s.subcategoryType === type);
     const statuses = result.categoryStatuses.flatMap((category) =>
       category.subcategoryStatuses.flatMap((sub) => sub.groupStatuses),
     );
-    assert.equal(statuses.find((entry) => entry.groupId === sports?.id)?.earnedCredits, 1);
+    assert.equal(sports?.earnedCredits, 1);
     assert.deepEqual(
       statuses
         .flatMap((entry) => entry.matchedCourses)

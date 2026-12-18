@@ -13,9 +13,11 @@ export const CategoryEntrySchema = v.object({
 /**
  * IncludeRules（対象科目を定義）
  * グループの対象となる科目を定義するルールオブジェクト
- * 各フィールドはオプショナルで、指定されたフィールドの条件はOR結合される
+ * 科目名・番号・区分のいずれかに一致し、allowedPrefixes があればその範囲に限る。
  */
 export const IncludeRulesSchema = v.object({
+  allowedPrefixes: v.optional(v.array(v.pipe(v.string(), v.minLength(1)))),
+  maxCoursesPerCategory: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
   courseNames: v.optional(v.array(v.string())),
   prefixes: v.optional(v.array(v.string())),
   categories: v.optional(v.array(CategoryEntrySchema)),

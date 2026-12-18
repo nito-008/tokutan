@@ -1,7 +1,6 @@
 import Circle from "lucide-solid/icons/circle";
 import CircleCheck from "lucide-solid/icons/circle-check";
-import Pencil from "lucide-solid/icons/pencil";
-import { type Component, createMemo, createSignal, For, Show } from "solid-js";
+import { type Component, createMemo, For, Show } from "solid-js";
 import {
   Accordion,
   AccordionContent,
@@ -16,25 +15,15 @@ import type {
   GraduationRequirements,
   GroupStatus,
   MatchedCourse,
-  RequirementCategory,
   RequirementGroup,
   RequirementSubcategory,
   SubcategoryStatus,
 } from "~/types";
-import { CategoryEditModal } from "./CategoryEditModal";
-import { SubcategoryEditModal } from "./SubcategoryEditModal";
 
 interface RequirementTreeProps {
   categoryStatuses: CategoryStatus[];
   unmatchedCourses?: MatchedCourse[];
   requirements?: GraduationRequirements;
-  onCategoryUpdate?: (categoryId: string | null, updates: Partial<RequirementCategory>) => void;
-  onSubcategoryUpdate?: (
-    categoryId: string,
-    subcategoryId: string,
-    updates: Partial<RequirementSubcategory>,
-  ) => void;
-  editMode?: boolean;
   showGrades?: boolean;
 }
 
@@ -44,157 +33,72 @@ const formatCreditDisplay = (earned: number, min: number, max?: number): string 
 };
 
 export const RequirementTree: Component<RequirementTreeProps> = (props) => {
-  const [editingCategory, setEditingCategory] = createSignal<RequirementCategory | null>(null);
-  const [editingSubcategory, setEditingSubcategory] = createSignal<{
-    categoryId: string;
-    subcategory: RequirementSubcategory;
-  } | null>(null);
-
-  const findCategory = (categoryId: string): RequirementCategory | undefined => {
-    return props.requirements?.categories.find((c) => c.id === categoryId);
-  };
-
-  const findSubcategory = (
-    categoryId: string,
-    subcategoryId: string,
-  ): { categoryId: string; subcategory: RequirementSubcategory } | undefined => {
-    const category = findCategory(categoryId);
-    const subcategory = category?.subcategories.find((s) => s.id === subcategoryId);
-    return subcategory ? { categoryId, subcategory } : undefined;
-  };
-
-  const handleSubcategorySave = (
-    categoryId: string,
-    subcategoryId: string,
-    updates: Partial<RequirementSubcategory>,
-  ) => {
-    props.onSubcategoryUpdate?.(categoryId, subcategoryId, updates);
-  };
-
-  const currentCategoryName = () => {
-    const editing = editingSubcategory();
-    if (editing) {
-      return findCategory(editing.categoryId)?.name ?? "";
-    }
-    return "";
-  };
-
   return (
-    <>
-      <Accordion multiple={true} collapsible class="w-full">
-        <For each={props.categoryStatuses}>
-          {(category) => (
-            <>
-              <AccordionItem value={category.categoryId}>
-                <AccordionTrigger class="hover:no-underline">
-                  <div class="flex items-center gap-3 w-full">
-                    <StatusIcon isSatisfied={category.isSatisfied} />
-                    <span class="font-medium">{category.categoryName}</span>
-                    <Show when={props.editMode}>
-                      <button
-                        type="button"
-                        class="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const cat = findCategory(category.categoryId);
-                          if (cat) setEditingCategory(cat);
-                        }}
-                      >
-                        <Pencil class="size-4" />
-                      </button>
-                    </Show>
-                    <span class="text-sm text-muted-foreground ml-auto mr-4">
-                      {formatCreditDisplay(category.earnedCredits, category.requiredCredits)}
-                    </span>
-                  </div>
-                </AccordionTrigger>
-                <AccordionContent>
-                  <div class="pl-6 space-y-4">
-                    <For each={category.subcategoryStatuses}>
-                      {(subcategory) => {
-                        const definition = findSubcategory(
-                          category.categoryId,
-                          subcategory.subcategoryId,
-                        )?.subcategory;
-
-                        return (
-                          <SubcategoryPanel
-                            subcategory={subcategory}
-                            definition={definition}
-                            editable={
-                              !!props.editMode &&
-                              !!props.requirements &&
-                              !!props.onSubcategoryUpdate
-                            }
-                            onEdit={() => {
-                              const sub = findSubcategory(
-                                category.categoryId,
-                                subcategory.subcategoryId,
-                              );
-                              if (sub) setEditingSubcategory(sub);
-                            }}
-                            showGrades={props.showGrades}
-                          />
-                        );
-                      }}
-                    </For>
-                  </div>
-                </AccordionContent>
-              </AccordionItem>
-            </>
-          )}
-        </For>
-        <Show when={props.unmatchedCourses}>
-          <AccordionItem value="unmatched-courses">
+    <Accordion multiple={true} collapsible class="w-full">
+      <For each={props.categoryStatuses}>
+        {(category) => (
+          <AccordionItem value={category.categoryId}>
             <AccordionTrigger class="hover:no-underline">
               <div class="flex items-center gap-3 w-full">
-                <Circle class="size-4 text-gray-300" />
-                <span class="font-medium">該当しない科目</span>
+                <StatusIcon isSatisfied={category.isSatisfied} />
+                <span class="font-medium">{category.categoryName}</span>
                 <span class="text-sm text-muted-foreground ml-auto mr-4">
-                  {(props.unmatchedCourses ?? []).length}件
+                  {formatCreditDisplay(category.earnedCredits, category.requiredCredits)}
                 </span>
               </div>
             </AccordionTrigger>
             <AccordionContent>
-              <div class="pl-6 space-y-1">
-                <For each={props.unmatchedCourses}>
-                  {(course) => <CourseItem course={course} showGrades={props.showGrades} />}
+              <div class="pl-6 space-y-4">
+                <For each={category.subcategoryStatuses}>
+                  {(subcategory) => {
+                    const definition = props.requirements?.categories
+                      .find((c) => c.id === category.categoryId)
+                      ?.subcategories.find((s) => s.id === subcategory.subcategoryId);
+
+                    return (
+                      <SubcategoryPanel
+                        subcategory={subcategory}
+                        definition={definition}
+                        showGrades={props.showGrades}
+                      />
+                    );
+                  }}
                 </For>
-                <Show when={(props.unmatchedCourses ?? []).length === 0}>
-                  <p class="text-sm text-muted-foreground">該当しない科目はありません</p>
-                </Show>
               </div>
             </AccordionContent>
           </AccordionItem>
-        </Show>
-      </Accordion>
-
-      <CategoryEditModal
-        open={!!editingCategory()}
-        category={editingCategory()}
-        onClose={() => setEditingCategory(null)}
-        onSave={props.onCategoryUpdate ?? (() => {})}
-      />
-
-      <SubcategoryEditModal
-        open={!!editingSubcategory()}
-        subcategory={editingSubcategory()?.subcategory ?? null}
-        categoryId={editingSubcategory()?.categoryId ?? ""}
-        categoryName={currentCategoryName()}
-        onClose={() => {
-          setEditingSubcategory(null);
-        }}
-        onSave={handleSubcategorySave}
-      />
-    </>
+        )}
+      </For>
+      <Show when={props.unmatchedCourses}>
+        <AccordionItem value="unmatched-courses">
+          <AccordionTrigger class="hover:no-underline">
+            <div class="flex items-center gap-3 w-full">
+              <Circle class="size-4 text-gray-300" />
+              <span class="font-medium">算入されなかった科目</span>
+              <span class="text-sm text-muted-foreground ml-auto mr-4">
+                {(props.unmatchedCourses ?? []).length}件
+              </span>
+            </div>
+          </AccordionTrigger>
+          <AccordionContent>
+            <div class="pl-6 space-y-1">
+              <For each={props.unmatchedCourses}>
+                {(course) => <CourseItem course={course} showGrades={props.showGrades} />}
+              </For>
+              <Show when={(props.unmatchedCourses ?? []).length === 0}>
+                <p class="text-sm text-muted-foreground">算入されなかった科目はありません</p>
+              </Show>
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Show>
+    </Accordion>
   );
 };
 
 interface SubcategoryPanelProps {
   subcategory: SubcategoryStatus;
   definition?: RequirementSubcategory;
-  editable: boolean;
-  onEdit: () => void;
   showGrades?: boolean;
 }
 
@@ -211,18 +115,6 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
         <span class="font-medium text-sm">
           {getSubcategoryLabel(props.subcategory.subcategoryType)}
         </span>
-        <Show when={props.editable}>
-          <button
-            type="button"
-            class="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
-            onClick={(e) => {
-              e.stopPropagation();
-              props.onEdit();
-            }}
-          >
-            <Pencil class="size-4" />
-          </button>
-        </Show>
         <span class="text-xs text-muted-foreground ml-auto mr-4">
           {formatCreditDisplay(
             props.subcategory.earnedCredits,
@@ -232,6 +124,9 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
         </span>
       </div>
 
+      <Show when={props.definition?.notes}>
+        <p class="text-sm text-muted-foreground">{props.definition?.notes}</p>
+      </Show>
       <div class="space-y-4">
         {props.subcategory.subcategoryType === "required" ? (
           <div class="space-y-4">
@@ -303,6 +198,7 @@ const ConditionBlock: Component<ConditionBlockProps> = (props) => {
     <div class="space-y-2">
       <Show when={props.showHeader !== false}>
         <div class="flex items-center gap-3 text-sm">
+          <StatusIcon isSatisfied={props.groupStatus.isSatisfied} />
           <span class="whitespace-pre-line">{description}</span>
           <span class="text-xs text-muted-foreground ml-auto mr-4">
             {formatCreditDisplay(
@@ -370,6 +266,12 @@ const formatGroupConditionLabel = (group?: RequirementGroup): string => {
     parts.push(specificCourseNames.join("、"));
   }
 
+  if (rules?.allowedPrefixes?.length)
+    parts.push(`科目番号は${rules.allowedPrefixes.join("・")}で始まるものに限る`);
+  if (rules?.maxCoursesPerCategory) parts.push(`各区分${rules.maxCoursesPerCategory}科目まで`);
+  for (const alternative of group.alternativeRules ?? []) {
+    parts.push(`または ${formatGroupConditionLabel({ id: group.id, includeRules: alternative })}`);
+  }
   // Exclude conditions
   const excludeParts: string[] = [];
   if (excludePrefixes.length) {
@@ -400,7 +302,9 @@ const CourseItem: Component<{ course: MatchedCourse; showGrades?: boolean }> = (
       <span class={props.course.isUnregistered ? "text-muted-foreground" : ""}>
         {props.course.courseName}
       </span>
-      <span class="text-xs text-muted-foreground">{props.course.courseId}</span>
+      <span class="text-xs text-muted-foreground">
+        {props.course.courseId || (props.course.grade === "認" ? "認定・番号なし" : "")}
+      </span>
       <span class="text-muted-foreground">({props.course.credits}単位)</span>
       <GradeBadge
         grade={props.course.grade}

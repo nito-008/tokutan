@@ -14,6 +14,8 @@ export const RequirementGroupSchema = v.object({
   minCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
   maxCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
   includeRules: v.optional(IncludeRulesSchema),
+  alternativeRules: v.optional(v.array(IncludeRulesSchema)),
+  courseCredits: v.optional(v.array(v.pipe(v.number(), v.minValue(0)))),
   excludeRules: v.optional(ExcludeRulesSchema),
 });
 

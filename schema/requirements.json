@@ -82,6 +82,17 @@
                           "includeRules": {
                             "type": "object",
                             "properties": {
+                              "allowedPrefixes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "maxCoursesPerCategory": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
                               "courseNames": {
                                 "type": "array",
                                 "items": {
@@ -109,11 +120,72 @@
                                       "type": "string"
                                     }
                                   },
-                                  "required": ["majorCategory"]
+                                  "required": [
+                                    "majorCategory"
+                                  ]
                                 }
                               }
                             },
                             "required": []
+                          },
+                          "alternativeRules": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "allowedPrefixes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "maxCoursesPerCategory": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "courseNames": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "prefixes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "categories": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "majorCategory": {
+                                        "type": "string"
+                                      },
+                                      "middleCategory": {
+                                        "type": "string"
+                                      },
+                                      "minorCategory": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "majorCategory"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": []
+                            }
+                          },
+                          "courseCredits": {
+                            "type": "array",
+                            "items": {
+                              "type": "number",
+                              "minimum": 0
+                            }
                           },
                           "excludeRules": {
                             "type": "object",
@@ -145,18 +217,26 @@
                                       "type": "string"
                                     }
                                   },
-                                  "required": ["majorCategory"]
+                                  "required": [
+                                    "majorCategory"
+                                  ]
                                 }
                               }
                             },
                             "required": []
                           }
                         },
-                        "required": ["id"]
+                        "required": [
+                          "id"
+                        ]
                       }
                     }
                   },
-                  "required": ["id", "type", "groups"]
+                  "required": [
+                    "id",
+                    "type",
+                    "groups"
+                  ]
                 },
                 {
                   "type": "object",
@@ -203,6 +283,17 @@
                           "includeRules": {
                             "type": "object",
                             "properties": {
+                              "allowedPrefixes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "maxCoursesPerCategory": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
                               "courseNames": {
                                 "type": "array",
                                 "items": {
@@ -230,11 +321,72 @@
                                       "type": "string"
                                     }
                                   },
-                                  "required": ["majorCategory"]
+                                  "required": [
+                                    "majorCategory"
+                                  ]
                                 }
                               }
                             },
                             "required": []
+                          },
+                          "alternativeRules": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "allowedPrefixes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "maxCoursesPerCategory": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "courseNames": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "prefixes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "categories": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "majorCategory": {
+                                        "type": "string"
+                                      },
+                                      "middleCategory": {
+                                        "type": "string"
+                                      },
+                                      "minorCategory": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "majorCategory"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": []
+                            }
+                          },
+                          "courseCredits": {
+                            "type": "array",
+                            "items": {
+                              "type": "number",
+                              "minimum": 0
+                            }
                           },
                           "excludeRules": {
                             "type": "object",
@@ -266,18 +418,27 @@
                                       "type": "string"
                                     }
                                   },
-                                  "required": ["majorCategory"]
+                                  "required": [
+                                    "majorCategory"
+                                  ]
                                 }
                               }
                             },
                             "required": []
                           }
                         },
-                        "required": ["id"]
+                        "required": [
+                          "id"
+                        ]
                       }
                     }
                   },
-                  "required": ["id", "type", "minCredits", "groups"]
+                  "required": [
+                    "id",
+                    "type",
+                    "minCredits",
+                    "groups"
+                  ]
                 },
                 {
                   "type": "object",
@@ -324,6 +485,17 @@
                           "includeRules": {
                             "type": "object",
                             "properties": {
+                              "allowedPrefixes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "maxCoursesPerCategory": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
                               "courseNames": {
                                 "type": "array",
                                 "items": {
@@ -351,11 +523,72 @@
                                       "type": "string"
                                     }
                                   },
-                                  "required": ["majorCategory"]
+                                  "required": [
+                                    "majorCategory"
+                                  ]
                                 }
                               }
                             },
                             "required": []
+                          },
+                          "alternativeRules": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "allowedPrefixes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "maxCoursesPerCategory": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "courseNames": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "prefixes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "categories": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "majorCategory": {
+                                        "type": "string"
+                                      },
+                                      "middleCategory": {
+                                        "type": "string"
+                                      },
+                                      "minorCategory": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "majorCategory"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": []
+                            }
+                          },
+                          "courseCredits": {
+                            "type": "array",
+                            "items": {
+                              "type": "number",
+                              "minimum": 0
+                            }
                           },
                           "excludeRules": {
                             "type": "object",
@@ -387,24 +620,37 @@
                                       "type": "string"
                                     }
                                   },
-                                  "required": ["majorCategory"]
+                                  "required": [
+                                    "majorCategory"
+                                  ]
                                 }
                               }
                             },
                             "required": []
                           }
                         },
-                        "required": ["id"]
+                        "required": [
+                          "id"
+                        ]
                       }
                     }
                   },
-                  "required": ["id", "type", "minCredits", "groups"]
+                  "required": [
+                    "id",
+                    "type",
+                    "minCredits",
+                    "groups"
+                  ]
                 }
               ]
             }
           }
         },
-        "required": ["id", "name", "subcategories"]
+        "required": [
+          "id",
+          "name",
+          "subcategories"
+        ]
       }
     },
     "version": {

@@ -65,15 +65,29 @@ export const GraduationChecker: Component = () => {
                     <Show
                       when={result().isGraduationEligible}
                       fallback={
-                        <span>
-                          卒業まであと&nbsp;
-                          {result().totalRequiredCredits - result().totalEarnedCredits}単位!
-                        </span>
+                        <Show
+                          when={result().totalEarnedCredits < result().totalRequiredCredits}
+                          fallback={<span>未達成の卒業要件があります</span>}
+                        >
+                          <span>
+                            必要単位数まであと
+                            {result().totalRequiredCredits - result().totalEarnedCredits}単位
+                          </span>
+                        </Show>
                       }
                     >
-                      <span class="font-keifont">そつぎょう！</span>
+                      <span class="font-keifont">単位要件を達成！</span>
                     </Show>
                   </CardTitle>
+                  <Show when={result().categoryStatuses.some((c) => !c.isSatisfied)}>
+                    <p class="text-sm text-muted-foreground">
+                      未達成の区分　
+                      {result()
+                        .categoryStatuses.filter((c) => !c.isSatisfied)
+                        .map((c) => c.categoryName)
+                        .join("、")}
+                    </p>
+                  </Show>
                 </CardHeader>
                 <CardContent>
                   <DonutChart
