@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
+import { recommendCourses } from "../src/lib/requirements/recommendations";
 import { buildHandbook, creditGauge } from "../src/lib/requirements/handbook";
 import type { GraduationRequirements, UserCourseRecord } from "../src/types";
 import { catalog, master } from "./catalog";
@@ -90,11 +91,13 @@ for (const [major, blocks] of Object.entries(examples)) {
     assert.ok(result.isGraduationEligible);
   });
 
+  const surplus = isCoins
+    ? ["BB11211", "BB11251"]
+    : ["BB11211", "BB11251", "1210221", "FG17031", "FG17061"];
+  const minimumIds = ids.filter((id) => !surplus.includes(id));
+
   test(`${major} は各区分の下限だけでは全欄を満たしても選択計と合計が不足する`, () => {
-    const remove = isCoins
-      ? ["BB11211", "BB11251"]
-      : ["BB11211", "BB11251", "1210221", "FG17031", "FG17061"];
-    const result = evaluate(ids.filter((id) => !remove.includes(id)));
+    const result = evaluate(minimumIds);
     const { columns, totals } = buildHandbook(requirements, result);
     assert.ok(result.categoryStatuses.every((category) => category.isSatisfied));
     for (const column of columns) {
@@ -145,6 +148,40 @@ for (const [major, blocks] of Object.entries(examples)) {
     assert.equal(creditGauge(totals[0])?.missingCredits, 1);
     assert.equal(totals[2].isSatisfied, false);
   });
+
+  if (major === "esys-ies") {
+    test("工シス知的で各欄の下限を満たした116単位から、専門選択に算入できる通常の授業を勧める", () => {
+      const records = minimumIds.map(passed);
+      const before = calculateRequirementStatus(requirements, records, catalog, master);
+      assert.equal(before.totalEarnedCredits, 116);
+      assert.ok(before.categoryStatuses.every((category) => category.isSatisfied));
+      assert.equal(before.categoryStatuses[0].subcategoryStatuses[1].earnedCredits, 40);
+
+      const recommendations = recommendCourses(requirements, records, catalog, master);
+      assert.equal(recommendations.length, 1);
+      const [{ label, missingCredits, courses }] = recommendations;
+      assert.equal(label, "卒業に必要な合計単位");
+      assert.equal(missingCredits, 9);
+      assert.equal(courses.length, 3);
+      for (const course of courses) {
+        assert.ok(course.credits <= 2);
+        assert.ok(requirements.prefixes?.some((prefix) => course.id.startsWith(prefix)));
+        const status = calculateRequirementStatus(
+          requirements,
+          [...records, passed(course.id)],
+          catalog,
+          master,
+        );
+        const professionalElectives = status.categoryStatuses[0].subcategoryStatuses[1];
+        assert.equal(professionalElectives.earnedCredits, 40 + course.credits);
+        assert.ok(
+          professionalElectives.matchedCourses.some((matched) => matched.courseId === course.id),
+        );
+        assert.equal(status.totalEarnedCredits, 116 + course.credits);
+        assert.ok(status.categoryStatuses.every((category) => category.isSatisfied));
+      }
+    });
+  }
 
   if (isCoins) {
     test(`${major} は専門基礎選択が26単位あっても指定科目群の8単位が必要`, () => {
