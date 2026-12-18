@@ -1,4 +1,4 @@
-"""筑波大学の公開KdBから学群の科目区分と科目番号を取得する。"""
+"""筑波大学の公開KdBから科目情報と学群の科目区分を取得する。"""
 
 import csv
 import html
@@ -12,7 +12,47 @@ from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, build_opener
 
 URL = "https://kdb.tsukuba.ac.jp/"
-OUTPUT = Path(__file__).resolve().parents[1] / "public/data/course-types.json"
+OUTPUT = Path(__file__).resolve().parents[1] / "public/data"
+# 全科目CSVには見出しがなく、末尾の科目コードはTWINSの科目番号とは異なる。
+COLUMNS = ("科目番号", "科目名", "授業方法", "単位数", "標準履修年次",
+           "実施学期", "曜時限", "担当教員", "授業概要", "備考")
+
+
+def courses(data):
+    """公式の全科目CSVを読み、科目番号順に並べた科目一覧を返す。"""
+    records = {}
+    for line, row in enumerate(csv.reader(io.StringIO(data.decode("cp932")), strict=True), 1):
+        if not row:
+            continue
+        if len(row) != 18 or not re.fullmatch(r"[A-Za-z0-9]+", row[0]) or not row[1].strip():
+            raise ValueError(f"全科目CSVの形式が不正です（{line}行目）")
+        if row[0] in records:
+            raise ValueError(f"科目番号が重複しています: {row[0]}")
+        record = {key: value.strip() for key, value in zip(COLUMNS, row)}
+        record["データ更新日"] = row[-1].strip()
+        records[row[0]] = record
+    if not records:
+        raise ValueError("科目一覧が空です")
+    return [records[key] for key in sorted(records)]
+
+
+def course_ids(nodes):
+    """科目区分の全階層から科目番号を列挙する。"""
+    for node in nodes:
+        if isinstance(node, str):
+            yield node
+        else:
+            yield from course_ids(node["children"])
+
+
+def validate(records, master):
+    """空の区分一覧や科目一覧に存在しない参照があれば更新を中止する。"""
+    references = set(course_ids(master))
+    if not references:
+        raise ValueError("科目区分が空です")
+    missing = references - {record["科目番号"] for record in records}
+    if missing:
+        raise ValueError(f"科目一覧にない科目番号: {sorted(missing)[:10]}")
 
 
 def normalize(name):
@@ -113,8 +153,23 @@ class Kdb:
         return result
 
 
+def write_data(records, master):
+    """同一年度の科目情報と科目区分を検証してから配信ファイルを更新する。"""
+    validate(records, master)
+    data = OUTPUT / "kdb.json"
+    types = OUTPUT / "course-types.json"
+    data_tmp = data.with_suffix(".json.tmp")
+    types_tmp = types.with_suffix(".json.tmp")
+    data_tmp.write_text(json.dumps(records, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    types_tmp.write_text(json.dumps(master, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    data_tmp.replace(data)
+    types_tmp.replace(types)
+
+
 if __name__ == "__main__":
-    master = Kdb().generate()
-    temporary = OUTPUT.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(master, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(OUTPUT)
+    kdb = Kdb()
+    records = courses(kdb.request(
+        pageId="SB0070", action="downloadList", hdnFy=kdb.year, hdnReq="", cmbDwldtype="csv",
+    ))
+    print(f"{kdb.year}年度 {len(records)}科目", flush=True)
+    write_data(records, kdb.generate())

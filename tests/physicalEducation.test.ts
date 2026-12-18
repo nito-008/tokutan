@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import * as v from "valibot";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
 import {
   type CourseTypeMasterNode,
   getCourseIdsFromCategory,
 } from "../src/lib/db/courseTypeMaster";
 import type { GraduationRequirements, UserCourseRecord } from "../src/types";
+import { convertKdbCourse, KdbCourseSchema } from "../src/types/course";
 
 const master: CourseTypeMasterNode[] = JSON.parse(
   readFileSync("public/data/course-types.json", "utf8"),
 );
+const courses = v
+  .parse(v.array(KdbCourseSchema), JSON.parse(readFileSync("public/data/kdb.json", "utf8")))
+  .map(convertKdbCourse);
 const directory = "public/data/requirements";
 
 test("工シス・応理の発展体育は春秋それぞれの科目番号を収録する", () => {
@@ -60,7 +65,7 @@ for (const file of readdirSync(directory).filter((name) => name.endsWith(".json"
       isPassed: true,
       isInProgress: false,
     }));
-    const result = calculateRequirementStatus(requirements, records, [], master);
+    const result = calculateRequirementStatus(requirements, records, courses, master);
     const sports = groups.find((group) =>
       group.includeRules?.categories?.some((entry) => entry.majorCategory === "体育"),
     );

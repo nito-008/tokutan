@@ -25,15 +25,6 @@ export const Footer: Component = () => {
           >
             筑波大学 KdB
           </a>
-          {" / "}
-          <a
-            href="https://github.com/s7tya/kdb-crawler"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="underline hover:text-foreground"
-          >
-            kdb-crawler
-          </a>
         </p>
         <p>
           Developed by{" "}
