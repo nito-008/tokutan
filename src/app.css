@@ -50,6 +50,16 @@
     --error: 0 93% 94%;
     --error-foreground: 0 84% 60%;
 
+    --credit-earned-fill: #22c55e;
+    --credit-pending-fill: #38bdf8;
+    --credit-missing-fill: #f87171;
+    --credit-earned-soft-fill: color-mix(in srgb, var(--credit-earned-fill) 27%, transparent);
+    --credit-pending-soft-fill: color-mix(in srgb, var(--credit-pending-fill) 28%, transparent);
+    --credit-missing-soft-fill: color-mix(in srgb, var(--credit-missing-fill) 24%, transparent);
+    --credit-earned-text: color-mix(in srgb, #16a34a 60%, currentColor);
+    --credit-pending-text: color-mix(in srgb, #0284c7 62%, currentColor);
+    --credit-missing-text: color-mix(in srgb, #dc2626 68%, currentColor);
+
     --ring: 240 5.9% 10%;
 
     --radius: 0.5rem;
