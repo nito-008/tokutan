@@ -1,6 +1,6 @@
 import { getRequirementLabel } from "~/lib/requirements/label";
 import type { CoursePlan, EnrollmentData, GraduationRequirements, UserProfile } from "~/types";
-import { db } from "./index";
+import { getAllRequirements } from "./requirements";
 
 export interface ExportData {
   version: string;
@@ -28,7 +28,7 @@ export function downloadJson(data: unknown, filename: string): void {
 
 // 要件のみエクスポート
 export async function exportRequirements(id: string): Promise<GraduationRequirements | undefined> {
-  return db.requirements.get(id);
+  return (await getAllRequirements()).find((req) => req.id === id);
 }
 
 // 要件をダウンロード

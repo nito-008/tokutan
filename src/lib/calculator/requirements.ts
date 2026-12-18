@@ -11,11 +11,7 @@ import type {
   SubcategoryStatus,
   UserCourseRecord,
 } from "~/types";
-import {
-  type CourseTypeMasterNode,
-  getCourseIdsFromCategory,
-  getCourseTypeMaster,
-} from "../db/courseTypeMaster";
+import { type CourseTypeMasterNode, getCourseIdsFromCategory } from "../db/courseTypeMaster";
 
 // includeRules/excludeRules が実質的に空かどうかを判定
 function isRulesEmpty(rules: IncludeRules | ExcludeRules | undefined): boolean {
@@ -342,22 +338,16 @@ function matchRequiredCourseGroups(
 }
 
 // 要件充足状況を計算
-export async function calculateRequirementStatus(
+export function calculateRequirementStatus(
   requirements: GraduationRequirements,
   courses: UserCourseRecord[],
-  kdbCourses: Course[] = [],
-): Promise<RequirementStatus> {
-  // 科目区分マスターデータを取得
-  let courseTypeMaster: CourseTypeMasterNode[] = [];
-  try {
-    courseTypeMaster = await getCourseTypeMaster();
-  } catch (error) {
-    console.warn("Failed to load course type master, category rules will not work:", error);
-  }
+  kdbCourses: Course[],
+  courseTypeMaster: CourseTypeMasterNode[],
+): RequirementStatus {
   // 各科目が使用済みかどうかを追跡（同じ科目を複数カテゴリでカウントしない）
   const usedCourseIds = new Set<string>();
 
-  // kdbキャッシュのMapを作成（科目番号→科目情報）
+  // KDBのMapを作成（科目番号→科目情報）
   const kdbMap = new Map<string, Course>();
   for (const course of kdbCourses) {
     kdbMap.set(course.id, course);

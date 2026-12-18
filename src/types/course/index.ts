@@ -27,7 +27,6 @@ export const CourseSchema = v.object({
   description: v.string(),
   notes: v.string(),
   updatedAt: v.string(),
-  cachedAt: v.optional(v.string()),
 });
 export type Course = v.InferOutput<typeof CourseSchema>;
 

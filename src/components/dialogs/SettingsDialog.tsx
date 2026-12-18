@@ -9,10 +9,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { clearRequirements } from "~/lib/db/cleanup";
 import { exportRequirementsAndDownload } from "~/lib/db/export";
 import { importRequirements } from "~/lib/db/import";
-import { clearKdbCache } from "~/lib/db/kdb";
 import { getAllRequirements } from "~/lib/db/requirements";
 import {
   type DepartmentOption,
@@ -36,8 +34,6 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
   const [error, setError] = createSignal<string | null>(null);
   const [isExporting, setIsExporting] = createSignal(false);
   const [requirements, setRequirements] = createSignal<GraduationRequirements[]>([]);
-  const [isDeletingRequirements, setIsDeletingRequirements] = createSignal(false);
-  const [isDeletingKdbCache, setIsDeletingKdbCache] = createSignal(false);
 
   const [exportYear, setExportYear] = createSignal<number | undefined>();
   const [exportDepartment, setExportDepartment] = createSignal<string | undefined>();
@@ -139,8 +135,9 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
     setExportDepartment(dept);
     setExportMajor(undefined);
 
-    if (dept && exportYear()) {
-      const majors = getAvailableMajors(requirements(), exportYear()!, dept);
+    const year = exportYear();
+    if (dept && year) {
+      const majors = getAvailableMajors(requirements(), year, dept);
       if (majors.length === 1) {
         setExportMajor(majors[0].value);
       }
@@ -162,37 +159,6 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
       console.error("Export requirements failed:", error);
     } finally {
       setIsExporting(false);
-    }
-  };
-
-  const handleDeleteRequirements = async () => {
-    const confirmed = window.confirm("卒業要件データを再取得します。よろしいですか？");
-    if (!confirmed) return;
-
-    setIsDeletingRequirements(true);
-    try {
-      await clearRequirements();
-      await loadRequirements();
-      await props.onImportComplete();
-    } catch (error) {
-      console.error("Delete requirements failed:", error);
-    } finally {
-      setIsDeletingRequirements(false);
-    }
-  };
-
-  const handleDeleteKdbCache = async () => {
-    const confirmed = window.confirm("KDBキャッシュを削除します。よろしいですか？");
-    if (!confirmed) return;
-
-    setIsDeletingKdbCache(true);
-    try {
-      await clearKdbCache();
-      await props.onImportComplete();
-    } catch (error) {
-      console.error("Delete KDB cache failed:", error);
-    } finally {
-      setIsDeletingKdbCache(false);
     }
   };
 
@@ -312,33 +278,6 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
                 </Button>
               </div>
             )}
-          </div>
-
-          <div class="border rounded-lg p-4">
-            <h4 class="font-medium mb-2">卒業要件データを再取得</h4>
-            <p class="text-sm text-muted-foreground mb-3">
-              卒業要件データをサーバーから再取得します。ローカルの編集データは削除されます。
-            </p>
-
-            <Button
-              variant="destructive"
-              onClick={handleDeleteRequirements}
-              disabled={isDeletingRequirements()}
-            >
-              {isDeletingRequirements() ? "再取得中..." : "卒業要件データを再取得"}
-            </Button>
-          </div>
-
-          <div class="border rounded-lg p-4">
-            <h4 class="font-medium mb-2">KDBキャッシュを削除</h4>
-            <p class="text-sm text-muted-foreground mb-3">KDBデータのキャッシュを削除します。</p>
-            <Button
-              variant="outline"
-              onClick={handleDeleteKdbCache}
-              disabled={isDeletingKdbCache()}
-            >
-              {isDeletingKdbCache() ? "削除中..." : "KDBキャッシュを削除"}
-            </Button>
           </div>
         </div>
       </DialogContent>

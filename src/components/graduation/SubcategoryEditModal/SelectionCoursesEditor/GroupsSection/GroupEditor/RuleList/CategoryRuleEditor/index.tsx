@@ -14,7 +14,7 @@ import {
   getMiddleCategories,
   getMinorCategories,
 } from "~/lib/db/courseTypeMaster";
-import { getCachedKdb } from "~/lib/db/kdb";
+import { fetchKdb } from "~/lib/db/kdb";
 
 interface CategoryRuleEditorProps {
   majorCategory: string;
@@ -56,7 +56,7 @@ export const CategoryRuleEditor: Component<CategoryRuleEditorProps> = (props) =>
     );
 
     // KDBから全科目を取得し、前方一致でマッチする科目数をカウント
-    getCachedKdb().then((courses) => {
+    fetchKdb().then((courses) => {
       const matchCount = courses.filter((course) =>
         categoryIds.some((id) => course.id.startsWith(id)),
       ).length;

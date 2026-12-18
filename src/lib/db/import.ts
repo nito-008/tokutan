@@ -1,5 +1,6 @@
 import type { GraduationRequirements } from "~/types";
 import { db } from "./index";
+import { IMPORTED_ID_PREFIX } from "./requirements";
 
 // ファイルからJSONを読み込み
 function readJsonFile<T>(file: File): Promise<T> {
@@ -31,7 +32,7 @@ export async function importRequirements(file: File): Promise<GraduationRequirem
   const now = new Date().toISOString();
   const imported: GraduationRequirements = {
     ...data,
-    id: `req-imported-${Date.now()}`,
+    id: `${IMPORTED_ID_PREFIX}${Date.now()}`,
     isDefault: false,
     createdAt: now,
     updatedAt: now,

@@ -25,7 +25,6 @@ export async function getAllSettings(): Promise<Record<string, unknown>> {
 // デフォルト設定キー
 export const SettingKeys = {
   ACTIVE_PROFILE_ID: "activeProfileId",
-  KDB_CACHED_AT: "kdbCachedAt",
   LAST_IMPORT_DATE: "lastImportDate",
   THEME: "theme",
 } as const;

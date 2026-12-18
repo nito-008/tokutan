@@ -8,7 +8,6 @@ import {
   removeCourseFromSemester,
   updateCourseInPlan,
 } from "~/lib/db/coursePlans";
-import { refreshKdbCache } from "~/lib/db/kdb";
 import type {
   CoursePlan,
   EnrollmentData,
@@ -29,7 +28,6 @@ export const CourseManager: Component<CourseManagerProps> = (props) => {
   const [plan, setPlan] = createSignal<CoursePlan | null>(null);
   const [selectedYear, setSelectedYear] = createSignal<number>(props.enrollmentYear);
   const [isLoading, setIsLoading] = createSignal(true);
-  const [isRefreshingKdb, setIsRefreshingKdb] = createSignal(false);
 
   // 履修計画を読み込み
   onMount(async () => {
@@ -77,18 +75,6 @@ export const CourseManager: Component<CourseManagerProps> = (props) => {
     setPlan(updated || null);
   };
 
-  // kdbデータを更新
-  const handleRefreshKdb = async () => {
-    setIsRefreshingKdb(true);
-    try {
-      await refreshKdbCache();
-    } catch (error) {
-      console.error("Failed to refresh kdb:", error);
-    } finally {
-      setIsRefreshingKdb(false);
-    }
-  };
-
   // 年度選択肢
   const yearOptions = () => {
     const years: number[] = [];
@@ -117,14 +103,6 @@ export const CourseManager: Component<CourseManagerProps> = (props) => {
         </div>
 
         <div class="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefreshKdb}
-            disabled={isRefreshingKdb()}
-          >
-            {isRefreshingKdb() ? "更新中..." : "kdb更新"}
-          </Button>
           <Button variant="outline" size="sm" onClick={props.onSyncTwins}>
             TWINSデータを同期
           </Button>

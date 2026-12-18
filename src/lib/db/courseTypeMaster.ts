@@ -1,64 +1,17 @@
-import { db } from "./index";
-
 const MASTER_DATA_URL =
   "https://raw.githubusercontent.com/Make-IT-TSUKUBA/alternative-tsukuba-kdb/refs/heads/main/frontend/src/kdb/code-types-undergrad.json";
-const CACHE_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
-
 export interface CourseTypeMasterNode {
   name: string;
   children: (CourseTypeMasterNode | string)[];
 }
 
 /**
- * 科目区分マスターデータを取得（キャッシュから、または外部から）
+ * @returns 最新の科目区分マスター
  */
 export async function getCourseTypeMaster(): Promise<CourseTypeMasterNode[]> {
-  const cached = await db.courseTypeMaster.get("master");
-
-  if (cached) {
-    const cachedAt = new Date(cached.cachedAt);
-    const now = new Date();
-    const age = now.getTime() - cachedAt.getTime();
-
-    if (age < CACHE_DURATION_MS) {
-      return cached.data as CourseTypeMasterNode[];
-    }
-  }
-
-  // キャッシュが古いか存在しないので、外部から取得
-  return await refreshCourseTypeMaster();
-}
-
-/**
- * 科目区分マスターデータを外部から再取得してキャッシュを更新
- */
-export async function refreshCourseTypeMaster(): Promise<CourseTypeMasterNode[]> {
-  try {
-    const response = await fetch(MASTER_DATA_URL);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch master data: ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    await db.courseTypeMaster.put({
-      id: "master",
-      data,
-      cachedAt: new Date().toISOString(),
-    });
-
-    return data;
-  } catch (error) {
-    console.error("Failed to refresh course type master:", error);
-
-    // フォールバック: キャッシュが存在すれば古くても返す
-    const cached = await db.courseTypeMaster.get("master");
-    if (cached) {
-      return cached.data as CourseTypeMasterNode[];
-    }
-
-    throw error;
-  }
+  const response = await fetch(MASTER_DATA_URL, { cache: "no-store" });
+  if (!response.ok) throw new Error(`Failed to fetch master data: ${response.status}`);
+  return response.json();
 }
 
 /**

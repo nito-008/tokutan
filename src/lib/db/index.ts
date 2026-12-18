@@ -1,23 +1,10 @@
 import Dexie, { type EntityTable } from "dexie";
-import type {
-  Course,
-  CoursePlan,
-  EnrollmentData,
-  GraduationRequirements,
-  UserProfile,
-} from "~/types";
+import type { CoursePlan, EnrollmentData, GraduationRequirements, UserProfile } from "~/types";
 
 // 設定の型
 export interface Setting {
   key: string;
   value: unknown;
-}
-
-// 科目区分マスターデータのキャッシュ
-export interface CourseTypeMasterCache {
-  id: "master";
-  data: unknown;
-  cachedAt: string;
 }
 
 // Dexie DBクラス定義
@@ -26,9 +13,7 @@ export class TokutanDB extends Dexie {
   enrollment!: EntityTable<EnrollmentData, "id">;
   profiles!: EntityTable<UserProfile, "id">;
   coursePlans!: EntityTable<CoursePlan, "id">;
-  kdbCache!: EntityTable<Course, "id">;
   settings!: EntityTable<Setting, "key">;
-  courseTypeMaster!: EntityTable<CourseTypeMasterCache, "id">;
 
   constructor() {
     super("tokutan");
@@ -62,6 +47,12 @@ export class TokutanDB extends Dexie {
       settings: "key",
       courseTypeMaster: "id",
     });
+
+    this.version(4)
+      .stores({ kdbCache: null, courseTypeMaster: null })
+      .upgrade(async (tx) => {
+        await tx.table("settings").delete("kdbCachedAt");
+      });
   }
 }
 

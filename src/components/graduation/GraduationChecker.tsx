@@ -2,7 +2,8 @@ import { type Component, createEffect, createSignal, For, onCleanup, Show } from
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Switch, SwitchControl, SwitchLabel } from "~/components/ui/switch";
 import { calculateRequirementStatus } from "~/lib/calculator/requirements";
-import { getCachedKdb } from "~/lib/db/kdb";
+import { getCourseTypeMaster } from "~/lib/db/courseTypeMaster";
+import { fetchKdb } from "~/lib/db/kdb";
 import { useAppState } from "~/stores/appState";
 import type { RequirementStatus } from "~/types";
 import { DonutChart, getCategoryColor } from "./DonutChart";
@@ -10,15 +11,8 @@ import { RequirementTree } from "./RequirementTree";
 
 export const GraduationChecker: Component = () => {
   const appState = useAppState();
-  const [status, setStatus] = createSignal<RequirementStatus>({
-    requirementsId: "",
-    totalEarnedCredits: 0,
-    totalInProgressCredits: 0,
-    totalRequiredCredits: 0,
-    isGraduationEligible: false,
-    categoryStatuses: [],
-    calculatedAt: "",
-  });
+  const [status, setStatus] = createSignal<RequirementStatus>();
+  const [failed, setFailed] = createSignal(false);
   const [showGrades, setShowGrades] = createSignal(false);
 
   // 要件充足状況を計算
@@ -27,6 +21,8 @@ export const GraduationChecker: Component = () => {
     const requirements = state?.requirements;
     const enrollment = state?.enrollment;
 
+    setStatus(undefined);
+    setFailed(false);
     if (!requirements || !enrollment) {
       return;
     }
@@ -36,98 +32,116 @@ export const GraduationChecker: Component = () => {
       cancelled = true;
     });
 
-    void (async () => {
-      const kdbCourses = await getCachedKdb();
-      if (cancelled) return;
-      const calculated = await calculateRequirementStatus(
-        requirements,
-        enrollment.courses,
-        kdbCourses,
-      );
-      if (cancelled) return;
-      setStatus(calculated);
-    })();
+    void Promise.all([fetchKdb(), getCourseTypeMaster()])
+      .then(([courses, master]) => {
+        if (!cancelled)
+          setStatus(calculateRequirementStatus(requirements, enrollment.courses, courses, master));
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Failed to check graduation requirements:", error);
+        setFailed(true);
+      });
   });
-
-  const remaining = () => status().totalRequiredCredits - status().totalEarnedCredits;
 
   return (
     <div class="space-y-6">
-      <Show when={appState()?.enrollment}>
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <Card class="lg:col-span-1">
-            <CardHeader>
-              <CardTitle class="text-2xl flex items-center gap-2">
-                <Show
-                  when={status().isGraduationEligible}
-                  fallback={<span>卒業まであと&nbsp;{remaining()}単位!</span>}
-                >
-                  <span class="font-keifont">そつぎょう！</span>
-                </Show>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DonutChart
-                categoryStatuses={status()?.categoryStatuses ?? []}
-                totalEarned={status()?.totalEarnedCredits ?? 0}
-                totalRequired={status()?.totalRequiredCredits ?? 0}
-              />
+      <Show when={appState()?.enrollment && appState()?.requirements}>
+        <Show
+          when={status()}
+          fallback={
+            <Show when={failed()} fallback={<output>卒業要件を判定中...</output>}>
+              <p role="alert">
+                卒業要件を判定できませんでした。通信環境を確認してページを再読み込みしてください。
+              </p>
+            </Show>
+          }
+        >
+          {(result) => (
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <Card class="lg:col-span-1">
+                <CardHeader>
+                  <CardTitle class="text-2xl flex items-center gap-2">
+                    <Show
+                      when={result().isGraduationEligible}
+                      fallback={
+                        <span>
+                          卒業まであと&nbsp;
+                          {result().totalRequiredCredits - result().totalEarnedCredits}単位!
+                        </span>
+                      }
+                    >
+                      <span class="font-keifont">そつぎょう！</span>
+                    </Show>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <DonutChart
+                    categoryStatuses={result().categoryStatuses ?? []}
+                    totalEarned={result().totalEarnedCredits ?? 0}
+                    totalRequired={result().totalRequiredCredits ?? 0}
+                  />
 
-              {/* 凡例 */}
-              <div class="mt-4 space-y-2">
-                <For each={status()?.categoryStatuses}>
-                  {(cat) => (
-                    <div class="flex items-center gap-2 text-sm">
-                      <div
-                        class="w-3 h-3 rounded"
-                        style={{
-                          "background-color": getCategoryColor(cat.categoryName),
-                        }}
-                      />
-                      <span>{cat.categoryName}</span>
-                      <span class="ml-auto text-muted-foreground">
-                        {cat.earnedCredits}/{cat.requiredCredits}
-                      </span>
-                    </div>
-                  )}
-                </For>
-                {/* 未取得の凡例アイテム */}
-                <Show
-                  when={(status()?.totalRequiredCredits ?? 0) > (status()?.totalEarnedCredits ?? 0)}
-                >
-                  <div class="flex items-center gap-2 text-sm">
-                    <div class="w-3 h-3 rounded" style={{ "background-color": "#e5e7eb" }} />
-                    <span>未取得</span>
-                    <span class="ml-auto text-muted-foreground">
-                      {(status()?.totalRequiredCredits ?? 0) - (status()?.totalEarnedCredits ?? 0)}
-                    </span>
+                  {/* 凡例 */}
+                  <div class="mt-4 space-y-2">
+                    <For each={result().categoryStatuses}>
+                      {(cat) => (
+                        <div class="flex items-center gap-2 text-sm">
+                          <div
+                            class="w-3 h-3 rounded"
+                            style={{
+                              "background-color": getCategoryColor(cat.categoryName),
+                            }}
+                          />
+                          <span>{cat.categoryName}</span>
+                          <span class="ml-auto text-muted-foreground">
+                            {cat.earnedCredits}/{cat.requiredCredits}
+                          </span>
+                        </div>
+                      )}
+                    </For>
+                    {/* 未取得の凡例アイテム */}
+                    <Show
+                      when={
+                        (result().totalRequiredCredits ?? 0) > (result().totalEarnedCredits ?? 0)
+                      }
+                    >
+                      <div class="flex items-center gap-2 text-sm">
+                        <div class="w-3 h-3 rounded" style={{ "background-color": "#e5e7eb" }} />
+                        <span>未取得</span>
+                        <span class="ml-auto text-muted-foreground">
+                          {(result().totalRequiredCredits ?? 0) -
+                            (result().totalEarnedCredits ?? 0)}
+                        </span>
+                      </div>
+                    </Show>
                   </div>
-                </Show>
-              </div>
-            </CardContent>
-          </Card>
+                </CardContent>
+              </Card>
 
-          <Card class="lg:col-span-2">
-            <CardHeader class="flex flex-row items-center justify-between">
-              <Switch
-                checked={!showGrades()}
-                onChange={(v) => setShowGrades(!v)}
-                class="flex items-center gap-2"
-              >
-                <SwitchLabel>とくたん！/らくたん！</SwitchLabel>
-                <SwitchControl />
-              </Switch>
-            </CardHeader>
-            <CardContent>
-              <RequirementTree
-                categoryStatuses={status()?.categoryStatuses ?? []}
-                unmatchedCourses={status()?.unmatchedCourses ?? []}
-                requirements={appState()?.requirements ?? undefined}
-                showGrades={showGrades()}
-              />
-            </CardContent>
-          </Card>
-        </div>
+              <Card class="lg:col-span-2">
+                <CardHeader class="flex flex-row items-center justify-between">
+                  <Switch
+                    checked={!showGrades()}
+                    onChange={(v) => setShowGrades(!v)}
+                    class="flex items-center gap-2"
+                  >
+                    <SwitchLabel>とくたん！/らくたん！</SwitchLabel>
+                    <SwitchControl />
+                  </Switch>
+                </CardHeader>
+                <CardContent>
+                  <RequirementTree
+                    categoryStatuses={result().categoryStatuses ?? []}
+                    unmatchedCourses={result().unmatchedCourses ?? []}
+                    requirements={appState()?.requirements ?? undefined}
+                    showGrades={showGrades()}
+                  />
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </Show>
       </Show>
     </div>
   );
