@@ -10,10 +10,6 @@
       "minimum": 1900,
       "maximum": 2100
     },
-    "handbookPage": {
-      "type": "integer",
-      "minimum": 1
-    },
     "department": {
       "type": "string",
       "minLength": 1

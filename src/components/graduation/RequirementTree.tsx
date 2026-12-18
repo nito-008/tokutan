@@ -9,6 +9,7 @@ import {
 } from "~/components/ui/accordion";
 import { Badge } from "~/components/ui/badge";
 import { Separator } from "~/components/ui/separator";
+import { getPhysicalEducationLabel } from "~/lib/requirements/label";
 import { getSubcategoryLabel } from "~/lib/requirements/subcategory";
 import type {
   CategoryStatus,
@@ -19,6 +20,7 @@ import type {
   RequirementSubcategory,
   SubcategoryStatus,
 } from "~/types";
+import { CreditLine } from "./CreditLine";
 
 interface RequirementTreeProps {
   categoryStatuses: CategoryStatus[];
@@ -27,28 +29,22 @@ interface RequirementTreeProps {
   showGrades?: boolean;
 }
 
-const formatCreditDisplay = (earned: number, min: number, max?: number): string => {
-  const range = max !== undefined ? `${min}~${max}` : `${min}`;
-  return `${earned}/${range}単位`;
-};
-
 export const RequirementTree: Component<RequirementTreeProps> = (props) => {
   return (
     <Accordion multiple={true} collapsible class="w-full">
       <For each={props.categoryStatuses}>
         {(category) => (
           <AccordionItem value={category.categoryId}>
-            <AccordionTrigger class="hover:no-underline">
-              <div class="flex items-center gap-3 w-full">
-                <StatusIcon isSatisfied={category.isSatisfied} />
-                <span class="font-medium">{category.categoryName}</span>
-                <span class="text-sm text-muted-foreground ml-auto mr-4">
-                  {formatCreditDisplay(category.earnedCredits, category.requiredCredits)}
+            <AccordionTrigger class="min-w-0 hover:no-underline">
+              <div class="flex w-full min-w-0 items-center gap-3 pr-4">
+                <span class="shrink-0">
+                  <StatusIcon isSatisfied={category.isSatisfied} />
                 </span>
+                <CreditLine label={category.categoryName} credits={category} />
               </div>
             </AccordionTrigger>
             <AccordionContent>
-              <div class="pl-6 space-y-4">
+              <div class="sm:pl-6 space-y-4">
                 <For each={category.subcategoryStatuses}>
                   {(subcategory) => {
                     const definition = props.requirements?.categories
@@ -110,18 +106,14 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
 
   return (
     <div class="border border-border rounded-xl p-3 space-y-4">
-      <div class="flex items-center gap-3">
-        <StatusIcon isSatisfied={props.subcategory.isSatisfied} />
-        <span class="font-medium text-sm">
-          {getSubcategoryLabel(props.subcategory.subcategoryType)}
+      <div class="flex min-w-0 items-center gap-3 text-sm font-medium">
+        <span class="shrink-0">
+          <StatusIcon isSatisfied={props.subcategory.isSatisfied} />
         </span>
-        <span class="text-xs text-muted-foreground ml-auto mr-4">
-          {formatCreditDisplay(
-            props.subcategory.earnedCredits,
-            props.subcategory.requiredCredits,
-            props.subcategory.maxCredits,
-          )}
-        </span>
+        <CreditLine
+          label={getSubcategoryLabel(props.subcategory.subcategoryType)}
+          credits={props.subcategory}
+        />
       </div>
 
       <div class="space-y-4">
@@ -194,16 +186,7 @@ const ConditionBlock: Component<ConditionBlockProps> = (props) => {
   return (
     <div class="space-y-2">
       <Show when={props.showHeader !== false}>
-        <div class="flex items-center gap-3 text-sm">
-          <span class="whitespace-pre-line">{description}</span>
-          <span class="text-xs text-muted-foreground ml-auto mr-4">
-            {formatCreditDisplay(
-              props.groupStatus.earnedCredits,
-              props.groupStatus.requiredCredits,
-              props.groupStatus.maxCredits,
-            )}
-          </span>
-        </div>
+        <CreditLine label={description} credits={props.groupStatus} />
         <Separator />
       </Show>
       <div class="space-y-1">
@@ -222,6 +205,9 @@ const formatGroupConditionLabel = (group?: RequirementGroup): string => {
   if (!group) {
     return "条件情報なし";
   }
+
+  const physicalEducation = getPhysicalEducationLabel(group);
+  if (physicalEducation) return physicalEducation;
 
   const rules = group.includeRules;
   const exclude = group.excludeRules;

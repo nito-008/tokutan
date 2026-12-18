@@ -1,12 +1,16 @@
-import { type Component, For, Show } from "solid-js";
+import { type Component, createMemo, For, Show } from "solid-js";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Switch, SwitchControl, SwitchLabel } from "~/components/ui/switch";
-import type { GraduationRequirements, RequirementStatus } from "~/types";
-import { DonutChart, getCategoryColor } from "./DonutChart";
+import { creditTotals } from "~/lib/requirements/credits";
+import type { RecommendationInput } from "~/lib/requirements/recommendations.worker";
+import type { RequirementStatus } from "~/types";
+import { CourseRecommendations } from "./CourseRecommendations";
+import { CreditLine } from "./CreditLine";
+import { DonutChart, getCategoryColor, remainingColor } from "./DonutChart";
 import { RequirementTree } from "./RequirementTree";
 
 interface GraduationDetailsProps {
-  requirements: GraduationRequirements;
+  input: RecommendationInput;
   status: RequirementStatus;
   showGrades: boolean;
   onShowGradesChange: (showGrades: boolean) => void;
@@ -15,22 +19,50 @@ interface GraduationDetailsProps {
 const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
   const status = () => props.status;
   const remainingCredits = () => status().totalRequiredCredits - status().totalEarnedCredits;
+  const totals = createMemo(() => creditTotals(status()));
 
   return (
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <Card class="lg:col-span-1">
-        <Show when={status().isGraduationEligible || remainingCredits() > 0}>
-          <CardHeader>
-            <CardTitle class="text-2xl flex items-center gap-2">
-              <Show
-                when={status().isGraduationEligible}
-                fallback={<span>卒業まであと&nbsp;{remainingCredits()}単位!</span>}
-              >
-                <span class="font-keifont">そつぎょう！</span>
-              </Show>
-            </CardTitle>
-          </CardHeader>
-        </Show>
+        <CardHeader>
+          <CardTitle class="text-xl sm:text-2xl flex items-center gap-2">
+            <Show
+              when={status().isGraduationEligible}
+              fallback={
+                <Show
+                  when={remainingCredits() > 0}
+                  fallback={<span class="credit-missing">単位の内訳が未達です</span>}
+                >
+                  <span>
+                    合計{status().totalRequiredCredits}単位まであと{remainingCredits()}単位
+                  </span>
+                </Show>
+              }
+            >
+              <span class="font-keifont">そつぎょう！</span>
+            </Show>
+          </CardTitle>
+          <Show when={status().totalInProgressCredits > 0}>
+            <p class="text-sm text-muted-foreground">
+              履修中の
+              <span class="credit-pending font-semibold">
+                {status().totalInProgressCredits}単位
+              </span>
+              を含めると
+              {status().totalEarnedCredits + status().totalInProgressCredits}単位
+            </p>
+          </Show>
+          <Show
+            when={
+              remainingCredits() > 0 &&
+              status().categoryStatuses.every((category) => category.isSatisfied)
+            }
+          >
+            <p class="text-sm text-muted-foreground">
+              各区分の下限は満たしています。合計に必要な単位が残っています。
+            </p>
+          </Show>
+        </CardHeader>
         <CardContent>
           <DonutChart
             categoryStatuses={status().categoryStatuses}
@@ -57,7 +89,7 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
             {/* 未取得の凡例アイテム */}
             <Show when={remainingCredits() > 0}>
               <div class="flex items-center gap-2 text-sm">
-                <div class="w-3 h-3 rounded" style={{ "background-color": "#e5e7eb" }} />
+                <div class="w-3 h-3 rounded" style={{ "background-color": remainingColor }} />
                 <span>未取得</span>
                 <span class="ml-auto text-muted-foreground">{remainingCredits()}</span>
               </div>
@@ -67,7 +99,7 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
       </Card>
 
       <Card class="lg:col-span-2">
-        <CardHeader class="flex flex-row items-center justify-between">
+        <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
           <Switch
             checked={!props.showGrades}
             onChange={(checked) => props.onShowGradesChange(!checked)}
@@ -77,11 +109,26 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
             <SwitchControl />
           </Switch>
         </CardHeader>
-        <CardContent>
+        <CardContent class="space-y-4">
+          <div class="space-y-2 text-sm font-medium sm:space-y-0 sm:grid sm:grid-cols-3 sm:divide-x">
+            <For each={totals()}>
+              {(total) => (
+                <div class="sm:px-4 sm:first:pl-0 sm:last:pr-0">
+                  <CreditLine
+                    label={total.label === "合計" ? total.label : total.label + "計"}
+                    credits={total}
+                  />
+                </div>
+              )}
+            </For>
+          </div>
+          <Show when={!status().isGraduationEligible}>
+            <CourseRecommendations input={props.input} />
+          </Show>
           <RequirementTree
             categoryStatuses={status().categoryStatuses}
             unmatchedCourses={status().unmatchedCourses ?? []}
-            requirements={props.requirements}
+            requirements={props.input.requirements}
             showGrades={props.showGrades}
           />
         </CardContent>

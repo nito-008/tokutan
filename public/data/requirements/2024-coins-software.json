@@ -2,7 +2,6 @@
   "$schema": "https://raw.githubusercontent.com/nito-008/tokutan/refs/heads/main/schema/requirements.json",
   "id": "requ_rNjXBwL3xtUo2i7rDH6hh",
   "year": 2024,
-  "handbookPage": 84,
   "department": "情報科学類",
   "major": "ソフトウェアサイエンス主専攻",
   "prefixes": ["GA", "GB"],

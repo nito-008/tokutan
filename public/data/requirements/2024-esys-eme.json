@@ -2,7 +2,6 @@
   "$schema": "https://raw.githubusercontent.com/nito-008/tokutan/refs/heads/main/schema/requirements.json",
   "id": "requ_wDDIq536IBtU33wmoaDzT",
   "year": 2024,
-  "handbookPage": 71,
   "department": "工学システム学類",
   "major": "エネルギー・メカニクス主専攻",
   "prefixes": ["FA", "FG"],

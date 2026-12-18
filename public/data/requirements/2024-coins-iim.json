@@ -2,7 +2,6 @@
   "$schema": "https://raw.githubusercontent.com/nito-008/tokutan/refs/heads/main/schema/requirements.json",
   "id": "requ_XRhXkFchjE83UzzrBQnm-",
   "year": 2024,
-  "handbookPage": 86,
   "department": "情報科学類",
   "major": "知能情報メディア主専攻",
   "prefixes": ["GA", "GB"],

@@ -50,6 +50,10 @@
     --error: 0 93% 94%;
     --error-foreground: 0 84% 60%;
 
+    --credit-earned-text: color-mix(in srgb, #16a34a 60%, currentColor);
+    --credit-pending-text: color-mix(in srgb, #0284c7 90%, currentColor);
+    --credit-missing-text: color-mix(in srgb, #dc2626 68%, currentColor);
+
     --ring: 240 5.9% 10%;
 
     --radius: 0.5rem;
@@ -127,6 +131,18 @@
 
   .font-keifont {
     font-family: "Keifont", sans-serif;
+  }
+
+  .credit-earned {
+    color: var(--credit-earned-text);
+  }
+
+  .credit-pending {
+    color: var(--credit-pending-text);
+  }
+
+  .credit-missing {
+    color: var(--credit-missing-text);
   }
 }
 

@@ -2,7 +2,6 @@
   "$schema": "https://raw.githubusercontent.com/nito-008/tokutan/refs/heads/main/schema/requirements.json",
   "id": "requ_LUAwHOTSvb3udYSIIGFzR",
   "year": 2024,
-  "handbookPage": 70,
   "department": "工学システム学類",
   "major": "知的・機能工学システム主専攻",
   "prefixes": ["FA", "FG"],

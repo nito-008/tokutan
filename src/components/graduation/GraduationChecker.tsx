@@ -10,31 +10,30 @@ import {
 import { calculateRequirementStatus } from "~/lib/calculator/requirements";
 import { getCourseTypeMaster } from "~/lib/db/courseTypeMaster";
 import { fetchKdb } from "~/lib/db/kdb";
+import type { RecommendationInput } from "~/lib/requirements/recommendations.worker";
 import { useAppState } from "~/stores/appState";
 import type { RequirementStatus } from "~/types";
-import { HandbookTable } from "./HandbookTable";
 
 const GraduationDetails = lazy(() => import("./GraduationDetails"));
 
 export const GraduationChecker: Component = () => {
   const appState = useAppState();
-  const [status, setStatus] = createSignal<RequirementStatus>();
+  const [assessment, setAssessment] = createSignal<{
+    status: RequirementStatus;
+    input: RecommendationInput;
+  }>();
   const [failed, setFailed] = createSignal(false);
   const [showGrades, setShowGrades] = createSignal(false);
 
-  const activeRequirements = () => {
-    const state = appState();
-    return state?.enrollment || state?.requirements?.handbookPage ? state?.requirements : null;
-  };
-
   // 要件充足状況を計算
   createEffect(() => {
-    const requirements = activeRequirements();
-    const enrollment = appState()?.enrollment;
+    const state = appState();
+    const requirements = state?.requirements;
+    const enrollment = state?.enrollment;
 
-    setStatus(undefined);
+    setAssessment(undefined);
     setFailed(false);
-    if (!requirements) {
+    if (!requirements || !enrollment) {
       return;
     }
 
@@ -44,11 +43,13 @@ export const GraduationChecker: Component = () => {
     });
 
     void Promise.all([fetchKdb(), getCourseTypeMaster()])
-      .then(([courses, master]) => {
-        if (!cancelled)
-          setStatus(
-            calculateRequirementStatus(requirements, enrollment?.courses ?? [], courses, master),
-          );
+      .then(([catalog, master]) => {
+        if (cancelled) return;
+        const records = enrollment.courses;
+        setAssessment({
+          status: calculateRequirementStatus(requirements, records, catalog, master),
+          input: { requirements, records, catalog, master },
+        });
       })
       .catch((error) => {
         if (cancelled) return;
@@ -59,37 +60,29 @@ export const GraduationChecker: Component = () => {
 
   return (
     <div class="space-y-6">
-      <Show when={activeRequirements()}>
-        {(definition) => (
-          <Show
-            when={status()}
-            fallback={
-              <Show when={failed()} fallback={<output>卒業要件を判定中...</output>}>
-                <p role="alert">
-                  卒業要件を判定できませんでした。通信環境を確認してページを再読み込みしてください。
-                </p>
-              </Show>
-            }
-          >
-            {(result) => (
-              <>
-                <Show when={definition().handbookPage}>
-                  <HandbookTable requirements={definition()} status={result()} />
-                </Show>
-                <Show when={appState()?.enrollment}>
-                  <Suspense>
-                    <GraduationDetails
-                      requirements={definition()}
-                      status={result()}
-                      showGrades={showGrades()}
-                      onShowGradesChange={setShowGrades}
-                    />
-                  </Suspense>
-                </Show>
-              </>
-            )}
-          </Show>
-        )}
+      <Show when={appState()?.enrollment && appState()?.requirements}>
+        <Show
+          when={assessment()}
+          keyed
+          fallback={
+            <Show when={failed()} fallback={<output>卒業要件を判定中...</output>}>
+              <p role="alert">
+                卒業要件を判定できませんでした。通信環境を確認してページを再読み込みしてください。
+              </p>
+            </Show>
+          }
+        >
+          {(result) => (
+            <Suspense>
+              <GraduationDetails
+                input={result.input}
+                status={result.status}
+                showGrades={showGrades()}
+                onShowGradesChange={setShowGrades}
+              />
+            </Suspense>
+          )}
+        </Show>
       </Show>
     </div>
   );

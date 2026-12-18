@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
+import { creditShortage, creditTotals, hasUnmetBreakdown } from "../src/lib/requirements/credits";
 import { recommendCourses } from "../src/lib/requirements/recommendations";
-import { buildHandbook, creditGauge } from "../src/lib/requirements/handbook";
 import type { GraduationRequirements, UserCourseRecord } from "../src/types";
 import { catalog, master } from "./catalog";
 
@@ -96,14 +96,10 @@ for (const [major, blocks] of Object.entries(examples)) {
     : ["BB11211", "BB11251", "1210221", "FG17031", "FG17061"];
   const minimumIds = ids.filter((id) => !surplus.includes(id));
 
-  test(`${major} は各区分の下限だけでは全欄を満たしても選択計と合計が不足する`, () => {
+  test(`${major} は各区分の下限を満たしても選択計と合計が不足する`, () => {
     const result = evaluate(minimumIds);
-    const { columns, totals } = buildHandbook(requirements, result);
+    const totals = creditTotals(result);
     assert.ok(result.categoryStatuses.every((category) => category.isSatisfied));
-    for (const column of columns) {
-      assert.equal(column.credits.earnedCredits, column.credits.requiredCredits);
-      assert.ok(column.blocks.every((block) => block.isSatisfied));
-    }
     assert.equal(result.isGraduationEligible, false);
     assert.deepEqual(
       totals.map((t) => [t.earnedCredits, t.requiredCredits, t.isSatisfied]),
@@ -119,24 +115,17 @@ for (const [major, blocks] of Object.entries(examples)) {
             [116, 125, false],
           ],
     );
-    assert.deepEqual(
-      totals.map((t) => creditGauge(t)?.missingCredits),
-      isCoins ? [0, 4, 4] : [0, 9, 9],
-    );
+    assert.deepEqual(totals.map(creditShortage), isCoins ? [0, 4, 4] : [0, 9, 9]);
   });
 
-  test(`${major} は選択の余剰を選択計と合計の達成率に反映し、ゲージは枠内に収める`, () => {
+  test(`${major} は選択の余剰を選択計と合計に算入する`, () => {
     const result = evaluate([...ids, "1401011"]);
-    const { totals } = buildHandbook(requirements, result);
+    const totals = creditTotals(result);
     assert.equal(result.totalEarnedCredits, 126);
     for (const total of totals.slice(1)) {
-      const gauge = creditGauge(total);
-      assert.ok(gauge);
       assert.equal(total.earnedCredits, total.requiredCredits + 1);
-      assert.ok(gauge.achievementPercent > 100);
-      assert.equal(gauge.percent, 100);
-      assert.equal(gauge.missingCredits, 0);
     }
+    assert.deepEqual(totals.map(creditShortage), [0, 0, 0]);
   });
 
   test(`${major} の必修1単位を学士基盤科目に替えた場合、125単位でも卒業できない`, () => {
@@ -144,9 +133,12 @@ for (const [major, blocks] of Object.entries(examples)) {
     const result = evaluate(ids.map((id) => (id === missing ? "1401011" : id)));
     assert.equal(result.totalEarnedCredits, 125);
     assert.equal(result.isGraduationEligible, false);
-    const { totals } = buildHandbook(requirements, result);
-    assert.equal(creditGauge(totals[0])?.missingCredits, 1);
-    assert.equal(totals[2].isSatisfied, false);
+    const [required, , total] = creditTotals(result);
+    assert.equal(creditShortage(required), 1);
+    assert.equal(required.isSatisfied, false);
+    assert.equal(creditShortage(total), 0);
+    assert.equal(hasUnmetBreakdown(total), true);
+    assert.equal(total.isSatisfied, false);
   });
 
   if (major === "esys-ies") {

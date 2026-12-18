@@ -7,6 +7,7 @@ import {
   Tooltip,
 } from "chart.js";
 import { type Component, createEffect, onCleanup, onMount } from "solid-js";
+import { formatCreditPercentage } from "~/lib/requirements/credits";
 import type { CategoryStatus } from "~/types";
 
 // Chart.jsのコンポーネントを登録
@@ -18,6 +19,7 @@ interface DonutChartProps {
   totalRequired: number;
 }
 
+export const remainingColor = "#e5e7eb";
 const categoryColors: Record<string, string> = {
   専門科目: "#0284c7", // sky-600 (濃い水色)
   専門基礎科目: "#0ea5e9", // sky-500 (水色)
@@ -39,7 +41,7 @@ export const DonutChart: Component<DonutChartProps> = (props) => {
     if (remaining > 0) {
       labels.push("未取得");
       data.push(remaining);
-      colors.push("#e5e7eb"); // gray-200
+      colors.push(remainingColor);
     }
 
     return {
@@ -98,8 +100,7 @@ export const DonutChart: Component<DonutChartProps> = (props) => {
     chartInstance?.destroy();
   });
 
-  const percentage = () =>
-    props.totalRequired === 0 ? 0 : Math.round((props.totalEarned / props.totalRequired) * 100);
+  const percentage = () => formatCreditPercentage(props.totalEarned, props.totalRequired);
 
   return (
     <div class="relative w-64 h-64 mx-auto">
@@ -109,7 +110,7 @@ export const DonutChart: Component<DonutChartProps> = (props) => {
         }}
       />
       <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <span class="text-3xl font-bold">{percentage()}%</span>
+        <span class="text-3xl font-bold">{percentage()}</span>
         <span class="text-sm text-muted-foreground">
           {props.totalEarned}/{props.totalRequired}単位
         </span>

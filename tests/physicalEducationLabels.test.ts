@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
-import { buildHandbook } from "../src/lib/requirements/handbook";
 import { getPhysicalEducationLabel } from "../src/lib/requirements/label";
 import { recommendCourses } from "../src/lib/requirements/recommendations";
 import type { GraduationRequirements, RequirementGroup } from "../src/types";
 import { catalog, master } from "./catalog";
 
 for (const major of ["coins-software", "coins-isys", "coins-iim", "esys-ies", "esys-eme"]) {
-  test(`${major} の体育表示は年次と学期で区別し、履修要覧では体育として合算する`, () => {
+  test(`${major} の体育の要件とおすすめを年次と学期で区別する`, () => {
     const requirements: GraduationRequirements = JSON.parse(
       readFileSync(`public/data/requirements/2024-${major}.json`, "utf8"),
     );
@@ -23,16 +21,6 @@ for (const major of ["coins-software", "coins-isys", "coins-iim", "esys-ies", "e
       group.includeRules?.categories?.some((category) => category.majorCategory === "体育"),
     );
     assert.deepEqual(physicalGroups.map(getPhysicalEducationLabel), expected);
-
-    const status = calculateRequirementStatus(requirements, [], catalog, master);
-    const { columns } = buildHandbook(requirements, status);
-    const physicalBlocks = columns.flatMap((column) =>
-      column.blocks.filter((block) => block.label === "体育" && column.type === "required"),
-    );
-    assert.deepEqual(
-      physicalBlocks.map((block) => block.requiredCredits),
-      [major.startsWith("esys-") ? 3 : 2],
-    );
 
     const physicalRequirements = {
       ...requirements,
