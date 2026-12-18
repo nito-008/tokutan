@@ -12,7 +12,6 @@ import type {
   UserCourseRecord,
 } from "~/types";
 import { type CourseTypeMasterNode, getCourseIdsFromCategory } from "../db/courseTypeMaster";
-import { completePhysicalEducation } from "./physicalEducation";
 
 // includeRules/excludeRules が実質的に空かどうかを判定
 function isRulesEmpty(rules: IncludeRules | ExcludeRules | undefined): boolean {
@@ -343,9 +342,8 @@ export function calculateRequirementStatus(
   requirements: GraduationRequirements,
   courses: UserCourseRecord[],
   kdbCourses: Course[],
-  master: CourseTypeMasterNode[],
+  courseTypeMaster: CourseTypeMasterNode[],
 ): RequirementStatus {
-  const courseTypeMaster = completePhysicalEducation(master, kdbCourses);
   // 各科目が使用済みかどうかを追跡（同じ科目を複数カテゴリでカウントしない）
   const usedCourseIds = new Set<string>();
 
@@ -760,7 +758,7 @@ function matchCourseToRules(
         cat.middleCategory,
         cat.minorCategory,
       );
-      if (categoryCourseIds.some((id) => course.courseId.startsWith(id))) return true;
+      if (categoryCourseIds.includes(course.courseId)) return true;
     }
   }
 

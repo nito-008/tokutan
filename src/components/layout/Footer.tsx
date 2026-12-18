@@ -18,12 +18,12 @@ export const Footer: Component = () => {
         <p>
           Thanks to{" "}
           <a
-            href="https://github.com/Make-IT-TSUKUBA/alternative-tsukuba-kdb"
+            href="https://kdb.tsukuba.ac.jp/"
             target="_blank"
             rel="noopener noreferrer"
             class="underline hover:text-foreground"
           >
-            alternative-tsukuba-kdb
+            筑波大学 KdB
           </a>
           {" / "}
           <a

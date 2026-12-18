@@ -1,12 +1,12 @@
-const MASTER_DATA_URL =
-  "https://raw.githubusercontent.com/Make-IT-TSUKUBA/alternative-tsukuba-kdb/refs/heads/main/frontend/src/kdb/code-types-undergrad.json";
+const MASTER_DATA_URL = "/data/course-types.json";
+
 export interface CourseTypeMasterNode {
   name: string;
   children: (CourseTypeMasterNode | string)[];
 }
 
 /**
- * @returns 最新の科目区分マスター
+ * @returns 大学公式KdBから生成した学群の科目区分
  */
 export async function getCourseTypeMaster(): Promise<CourseTypeMasterNode[]> {
   const response = await fetch(MASTER_DATA_URL, { cache: "no-store" });

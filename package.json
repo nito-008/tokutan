@@ -11,6 +11,9 @@
     "fix": "biome check --write .",
     "typecheck": "tsgo --noEmit",
     "gen": "tsx scripts/generate-schemas.ts",
+    "test:course-types": "python3 tests/test_course_types.py && node --import tsx tests/physicalEducation.test.ts",
+    "gen:course-types": "python3 scripts/generate-course-types.py && biome format --write public/data/course-types.json && npm run test:course-types",
+    "predeploy": "npm run gen:course-types && npm run build",
     "deploy": "wrangler pages deploy .output/public"
   },
   "dependencies": {
