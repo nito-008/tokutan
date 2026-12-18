@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,7 +31,7 @@ jobs:
           python-version: "3.13"
       - run: npm ci --ignore-scripts
       - run: npm run gen:kdb
-      - run: npm run typecheck
+      - run: npm run check
       - run: npm run build
       - name: Verify production files
         run: |

@@ -4,14 +4,13 @@ import { test } from "node:test";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
 import { parseTwinsCsv } from "../src/lib/parsers/twins-csv";
 import { initialRequirement } from "../src/lib/requirements/selector-utils";
-import { convertKdbCourse, type GraduationRequirements, type UserCourseRecord } from "../src/types";
+import { catalog, master } from "./catalog";
+import type { GraduationRequirements, UserCourseRecord } from "../src/types";
 
 const directory = "public/data/requirements";
 const definitions: GraduationRequirements[] = readdirSync(directory)
   .filter((f) => f.endsWith(".json"))
   .map((f) => JSON.parse(readFileSync(`${directory}/${f}`, "utf8")));
-const catalog = JSON.parse(readFileSync("public/data/kdb.json", "utf8")).map(convertKdbCourse);
-const master = JSON.parse(readFileSync("public/data/course-types.json", "utf8"));
 const example = '"","","","English Presentation Skills II"," 1.0","-","-","認","C","2024",""';
 
 /** @returns 学籍番号と氏名を空にしたTWINSデータから生成した履修記録 */

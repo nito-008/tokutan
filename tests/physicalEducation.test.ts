@@ -1,26 +1,15 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import * as v from "valibot";
+import { catalog, master } from "./catalog";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
-import {
-  type CourseTypeMasterNode,
-  getCourseIdsFromCategory,
-} from "../src/lib/db/courseTypeMaster";
+import { getCourseIdsFromCategory } from "../src/lib/db/courseTypeMaster";
 import type { GraduationRequirements, UserCourseRecord } from "../src/types";
-import { convertKdbCourse, KdbCourseSchema } from "../src/types/course";
-
-const master: CourseTypeMasterNode[] = JSON.parse(
-  readFileSync("public/data/course-types.json", "utf8"),
-);
-const courses = v
-  .parse(v.array(KdbCourseSchema), JSON.parse(readFileSync("public/data/kdb.json", "utf8")))
-  .map(convertKdbCourse);
 const directory = "public/data/requirements";
 
 test("工シス・応理の発展体育は春秋それぞれの科目番号を収録する", () => {
-  const spring = getCourseIdsFromCategory(master, "体育", "工シス、応理（春学期3年次）");
-  const fall = getCourseIdsFromCategory(master, "体育", "工シス、応理（秋学期3年次）");
+  const spring = getCourseIdsFromCategory(master[2026], "体育", "工シス、応理（春学期3年次）");
+  const fall = getCourseIdsFromCategory(master[2026], "体育", "工シス、応理（秋学期3年次）");
   assert.ok(spring.includes("2334303"));
   assert.ok(fall.includes("2334313"));
   assert.ok(!spring.includes("2334313"));
@@ -36,24 +25,25 @@ for (const file of readdirSync(directory).filter((name) => name.endsWith(".json"
   );
 
   test(`${file} の要件が参照する科目区分はすべて公式データに存在する`, () => {
-    for (const group of groups) {
-      for (const rules of [
-        group.includeRules,
-        group.excludeRules,
-        ...(group.alternativeRules ?? []),
-      ]) {
-        for (const entry of rules?.categories ?? []) {
-          if (!entry.majorCategory) continue;
-          const ids = getCourseIdsFromCategory(
-            master,
-            entry.majorCategory,
-            entry.middleCategory,
-            entry.minorCategory,
-          );
-          assert.ok(ids.length > 0, JSON.stringify(entry));
+    for (const [year, annual] of Object.entries(master))
+      for (const group of groups) {
+        for (const rules of [
+          group.includeRules,
+          group.excludeRules,
+          ...(group.alternativeRules ?? []),
+        ]) {
+          for (const entry of rules?.categories ?? []) {
+            if (!entry.majorCategory) continue;
+            const ids = getCourseIdsFromCategory(
+              annual,
+              entry.majorCategory,
+              entry.middleCategory,
+              entry.minorCategory,
+            );
+            assert.ok(ids.length > 0, year + JSON.stringify(entry));
+          }
         }
       }
-    }
   });
 
   test(`${file} で発展体育バスケットボールの春・秋を体育に各0.5単位だけ計上する`, () => {
@@ -69,7 +59,7 @@ for (const file of readdirSync(directory).filter((name) => name.endsWith(".json"
       isPassed: true,
       isInProgress: false,
     }));
-    const result = calculateRequirementStatus(requirements, records, courses, master);
+    const result = calculateRequirementStatus(requirements, records, catalog, master);
     const common = result.categoryStatuses.find((c) => c.categoryName === "基礎科目共通科目");
     const type = requirements.department === "工学システム学類" ? "required" : "elective";
     const sports = common?.subcategoryStatuses.find((s) => s.subcategoryType === type);

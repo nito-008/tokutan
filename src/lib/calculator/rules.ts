@@ -1,11 +1,12 @@
 import type {
   Course,
+  CourseCatalog,
   IncludeRules,
   MatchedCourse,
   RequirementGroup,
   UserCourseRecord,
 } from "~/types";
-import { type CourseTypeMasterNode, getCourseIdsFromCategory } from "../db/courseTypeMaster";
+import { type CourseTypeMaster, getCourseIdsFromCategory } from "../db/courseTypeMaster";
 
 /** @returns 全半角と余分な空白を揃えた名前。卒業研究Aとaは区別する。 */
 export function normalizeName(name: string): string {
@@ -33,7 +34,7 @@ export type Candidate = UserCourseRecord & { possibleIds?: string[] };
  * @param catalog 公式KdBの科目
  * @returns 認定行には全候補を保持する。照合できない行は別途、未算入として表示する。
  */
-export function candidatesFor(records: UserCourseRecord[], catalog: Course[]): Candidate[] {
+export function candidatesFor(records: UserCourseRecord[], catalog: CourseCatalog): Candidate[] {
   const passed = new Set(
     records.filter((c) => c.courseId && c.isPassed).map((c) => normalizeName(c.courseName)),
   );
@@ -45,7 +46,7 @@ export function candidatesFor(records: UserCourseRecord[], catalog: Course[]): C
     }
     const name = normalizeName(record.courseName);
     if (record.grade !== "認" || !name || passed.has(name) || record.credits <= 0) continue;
-    const possibleIds = catalog
+    const possibleIds = (catalog[record.year] ?? [])
       .filter((c) => normalizeName(c.name) === name && c.credits === record.credits)
       .map((c) => c.id);
     if (!possibleIds.length) continue;
@@ -59,19 +60,27 @@ export function candidatesFor(records: UserCourseRecord[], catalog: Course[]): C
 /** @returns 区分の科目番号を展開した照合条件と、各区分の科目一覧 */
 export function compileRule(
   rule: IncludeRules | undefined,
-  master: CourseTypeMasterNode[],
+  master: CourseTypeMaster,
   mode: "include" | "exclude",
 ) {
   const names = new Set(rule?.courseNames?.map(normalizeName).filter(Boolean));
   const prefixes = rule?.prefixes?.map((p) => p.trim()).filter(Boolean) ?? [];
   const categories = (rule?.categories ?? [])
     .filter((c) => c.majorCategory)
-    .map(
-      (c) =>
-        new Set(
-          getCourseIdsFromCategory(master, c.majorCategory, c.middleCategory, c.minorCategory),
+    .map((c) => {
+      const byYear = new Map(
+        Object.entries(master).map(
+          ([year, nodes]) =>
+            [
+              Number(year),
+              new Set(
+                getCourseIdsFromCategory(nodes, c.majorCategory, c.middleCategory, c.minorCategory),
+              ),
+            ] as const,
         ),
-    );
+      );
+      return (year: number, id: string) => byYear.get(year)?.has(id) ?? false;
+    });
   const empty = !names.size && !prefixes.length && !categories.length;
   const matches = (course: Candidate) => {
     const nameMatches = names.has(normalizeName(course.courseName));
@@ -81,7 +90,7 @@ export function compileRule(
         nameMatches ||
         names.has(id) ||
         prefixes.some((p) => id.startsWith(p)) ||
-        categories.some((ids) => ids.has(id)));
+        categories.some((contains) => contains(course.year, id)));
     if (!course.possibleIds) return matchesId(course.courseId);
     return mode === "include"
       ? course.possibleIds.every(matchesId)

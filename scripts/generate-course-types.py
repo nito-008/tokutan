@@ -1,6 +1,7 @@
 """筑波大学の公開KdBから科目情報と学群の科目区分を取得する。"""
 
 import csv
+from functools import lru_cache
 import html
 import io
 import json
@@ -13,9 +14,8 @@ from urllib.request import HTTPCookieProcessor, build_opener
 
 URL = "https://kdb.tsukuba.ac.jp/"
 OUTPUT = Path(__file__).resolve().parents[1] / "public/data"
-# 全科目CSVには見出しがなく、末尾の科目コードはTWINSの科目番号とは異なる。
-COLUMNS = ("科目番号", "科目名", "授業方法", "単位数", "標準履修年次",
-           "実施学期", "曜時限", "担当教員", "授業概要", "備考")
+# 対応する最初の入学年度より後に新しい年度が追加されても、過年度分を保持する。
+FIRST_YEAR = 2024
 
 
 def courses(data):
@@ -28,9 +28,12 @@ def courses(data):
             raise ValueError(f"全科目CSVの形式が不正です（{line}行目）")
         if row[0] in records:
             raise ValueError(f"科目番号が重複しています: {row[0]}")
-        record = {key: value.strip() for key, value in zip(COLUMNS, row)}
-        record["データ更新日"] = row[-1].strip()
-        records[row[0]] = record
+        # 末尾の科目コードはTWINSの科目番号とは異なる。単位数未定の「?」は認定候補にしない。
+        credits = row[3].strip()
+        if not re.fullmatch(r"(?:[0-9]+(?:\.[0-9]+)?|\?)", credits):
+            raise ValueError(f"不正な単位数: {row[0]}")
+        records[row[0]] = {"id": row[0], "name": row[1].strip(),
+                           "credits": 0 if credits == "?" else float(credits)}
     if not records:
         raise ValueError("科目一覧が空です")
     return [records[key] for key in sorted(records)]
@@ -50,7 +53,7 @@ def validate(records, master):
     references = set(course_ids(master))
     if not references:
         raise ValueError("科目区分が空です")
-    missing = references - {record["科目番号"] for record in records}
+    missing = references - {record["id"] for record in records}
     if missing:
         raise ValueError(f"科目一覧にない科目番号: {sorted(missing)[:10]}")
 
@@ -103,6 +106,7 @@ class Kdb:
                     raise
                 time.sleep(2 ** (attempt + 1))
 
+    @lru_cache(maxsize=None)
     def menu(self, parent=""):
         """親区分の直下にある名称、識別子、下位区分の有無を返す。"""
         data = self.request(
@@ -123,39 +127,68 @@ class Kdb:
             raise ValueError(f"要件メニューを取得できません: {parent}")
         return items
 
-    def group(self, item):
-        """階層が深いときは分割して取得し、同名の見出しの混同を防ぐ。"""
+    def download(self, year, key=""):
+        """年度と要件を指定した公式CSVを返す。要件を省くと全科目になる。"""
+        return self.request(pageId="SB0070", action="downloadList", hdnFy=year,
+                            hdnReq=key, cmbDwldtype="csv")
+
+    def group(self, year, item):
+        """現行メニューの末端は過年度に存在しないことがあるため、年度別CSVの見出しを使う。"""
         name, key, nested = item
-        print(self.year, name, flush=True)
-        children = self.menu(key) if nested else []
-        if any(child[2] for child in children):
-            return {"name": name, "children": [self.group(child) for child in children]}
-        data = self.request(
-            pageId="SB0070", action="downloadList", hdnFy=self.year,
-            hdnReq=key, cmbDwldtype="csv",
-        )
-        groups = sections(data)
+        print(year, name, flush=True)
+        if name in ("外国語", "専門基礎科目・専門科目"):
+            children = [self.group(year, child) for child in self.menu(key)]
+            return {"name": name, "children": children}
+        groups = sections(self.download(year, key))
         if not nested:
             return {"name": name, "children": sorted(set().union(*groups.values()))}
         return {"name": name, "children": [
             {"name": label, "children": sorted(ids)} for label, ids in groups.items()
         ]}
 
-    def generate(self):
-        """学群の科目区分を卒業要件と同じ階層に揃えて返す。"""
+    def generate(self, year):
+        """当該年度の学群の科目区分を卒業要件と同じ階層に揃えて返す。"""
         root = next(key for name, key, _ in self.menu() if name == "学群開設授業科目一覧")
         result = []
         for item in self.menu(root):
             if item[0] == "基礎科目（共通科目等）":
-                result.extend(self.group(child) for child in self.menu(item[1]))
+                result.extend(self.group(year, child) for child in self.menu(item[1]))
             else:
-                result.append(self.group(item))
+                result.append(self.group(year, item))
         return result
 
 
+def validate_years(records, master, latest):
+    """片方だけ年度が欠落したり、別の年度の科目を参照したりする更新を拒否する。"""
+    expected = {str(y) for y in range(FIRST_YEAR, int(latest) + 1)}
+    if not expected or set(records) != expected or set(master) != expected:
+        raise ValueError("年度が不足しています")
+    for year in sorted(expected):
+        validate(records[year], master[year])
+
+
+def generate_all(kdb):
+    """過年度の訂正も反映するため、全年度を毎回取得し直す。"""
+    records, master = {}, {}
+    for year in range(FIRST_YEAR, int(kdb.year) + 1):
+        key = str(year)
+        records[key] = courses(kdb.download(key))
+        master[key] = kdb.generate(key)
+        validate(records[key], master[key])
+        print(f"{year}年度 {len(records[key])}科目", flush=True)
+    validate_years(records, master, kdb.year)
+    return records, master
+
+
+def check_previous_years(previous, records):
+    """公式の初期年度が戻った場合に、既に配信している年度を削除しない。"""
+    missing = set(previous) - set(records)
+    if missing:
+        raise ValueError(f"配信済みの年度が欠落しています: {sorted(missing)}")
+
+
 def write_data(records, master):
-    """同一年度の科目情報と科目区分を検証してから配信ファイルを更新する。"""
-    validate(records, master)
+    """検証済みの年度別情報を既存の配信ファイル2件にまとめる。"""
     data = OUTPUT / "kdb.json"
     types = OUTPUT / "course-types.json"
     data_tmp = data.with_suffix(".json.tmp")
@@ -167,9 +200,7 @@ def write_data(records, master):
 
 
 if __name__ == "__main__":
-    kdb = Kdb()
-    records = courses(kdb.request(
-        pageId="SB0070", action="downloadList", hdnFy=kdb.year, hdnReq="", cmbDwldtype="csv",
-    ))
-    print(f"{kdb.year}年度 {len(records)}科目", flush=True)
-    write_data(records, kdb.generate())
+    records, master = generate_all(Kdb())
+    previous = json.loads((OUTPUT / "course-types.json").read_text(encoding="utf-8"))
+    check_previous_years(previous, records)
+    write_data(records, master)

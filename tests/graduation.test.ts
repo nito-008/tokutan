@@ -2,16 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
-import type { CourseTypeMasterNode } from "../src/lib/db/courseTypeMaster";
-import type { GraduationRequirements, KdbCourse, UserCourseRecord } from "../src/types";
-import { convertKdbCourse } from "../src/types/course";
+import type { GraduationRequirements, UserCourseRecord } from "../src/types";
+import { catalog, master } from "./catalog";
 
-const master: CourseTypeMasterNode[] = JSON.parse(
-  readFileSync("public/data/course-types.json", "utf8"),
-);
-const catalog: KdbCourse[] = JSON.parse(readFileSync("public/data/kdb.json", "utf8"));
-const courses = catalog.map(convertKdbCourse);
-const byId = new Map(courses.map((course) => [course.id, course]));
+// この履修例の科目番号は2026年度版で固定し、年度更新で別の授業に置き換えない。
+const byId = new Map(catalog[2026].map((course) => [course.id, course]));
 
 // 判定対象のJSONから履修例を自動生成すると、必修の記載漏れまで正解としてしまう。
 const related = "BB11011 BB11021 BB11161 BB11211 BB11251";
@@ -64,8 +59,8 @@ function passed(courseId: string): UserCourseRecord {
     courseId,
     courseName: course.name,
     credits: course.credits,
-    year: 2023 + (course.gradeYear || 1),
-    semester: course.semester.startsWith("秋") ? "fall" : "spring",
+    year: 2026,
+    semester: "full",
     grade: "A",
     category: "A",
     isPassed: true,
@@ -80,7 +75,7 @@ for (const [major, blocks] of Object.entries(examples)) {
   const ids = blocks.join(" ").split(" ");
   const isCoins = major.startsWith("coins");
   const evaluate = (input: string[]) =>
-    calculateRequirementStatus(requirements, input.map(passed), courses, master);
+    calculateRequirementStatus(requirements, input.map(passed), catalog, master);
 
   test(`${major} の卒業要件を満たす125単位を区分ごとに集計する`, () => {
     assert.equal(new Set(ids).size, ids.length);

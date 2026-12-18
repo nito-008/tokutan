@@ -1,5 +1,7 @@
 const MASTER_DATA_URL = "/data/course-types.json";
 
+export type CourseTypeMaster = Record<number, CourseTypeMasterNode[]>;
+
 export interface CourseTypeMasterNode {
   name: string;
   children: (CourseTypeMasterNode | string)[];
@@ -8,7 +10,7 @@ export interface CourseTypeMasterNode {
 /**
  * @returns 大学公式KdBから生成した学群の科目区分
  */
-export async function getCourseTypeMaster(): Promise<CourseTypeMasterNode[]> {
+export async function getCourseTypeMaster(): Promise<CourseTypeMaster> {
   const response = await fetch(MASTER_DATA_URL, { cache: "no-store" });
   if (!response.ok) throw new Error(`Failed to fetch master data: ${response.status}`);
   return response.json();

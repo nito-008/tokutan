@@ -1,5 +1,6 @@
 import type {
   Course,
+  CourseCatalog,
   GraduationRequirements,
   GroupStatus,
   MatchedCourse,
@@ -9,7 +10,7 @@ import type {
   SubcategoryStatus,
   UserCourseRecord,
 } from "~/types";
-import type { CourseTypeMasterNode } from "../db/courseTypeMaster";
+import type { CourseTypeMaster } from "../db/courseTypeMaster";
 import {
   type Candidate,
   candidatesFor,
@@ -23,7 +24,7 @@ type Context = {
   records: Candidate[];
   used: Set<string>;
   catalog: Course[];
-  master: CourseTypeMasterNode[];
+  master: CourseTypeMaster;
   preferred?: string[];
 };
 
@@ -53,12 +54,12 @@ function required(group: RequirementGroup, ctx: Context): GroupStatus {
       ctx.master,
       "include",
     );
-    const counts = new Map<Set<string>, number>();
+    const counts = new Map<(typeof categories)[number], number>();
     const candidates = eligible.filter((c) => {
       if (ctx.used.has(c.id) || !matches(c)) return false;
       if (!rule.maxCoursesPerCategory) return true;
-      const category = categories.find((ids) =>
-        (c.possibleIds ?? [c.courseId]).every((id) => ids.has(id)),
+      const category = categories.find((contains) =>
+        (c.possibleIds ?? [c.courseId]).every((id) => contains(c.year, id)),
       );
       if (!category) return false;
       const count = counts.get(category) ?? 0;
@@ -196,15 +197,15 @@ function summarize(
  * 卒業要件の充足状況を判定する。
  * @param requirements 選択中の卒業要件
  * @param courses TWINSの履修記録
- * @param catalog 未履修の表示に使う科目一覧
- * @param master 公式KdBの学群別科目区分
+ * @param catalog 開講年度別の科目一覧
+ * @param master 公式KdBの開講年度別の学群科目区分
  * @returns 全体、区分別の判定と算入しなかった科目
  */
 export function calculateRequirementStatus(
   requirements: GraduationRequirements,
   courses: UserCourseRecord[],
-  catalog: Course[],
-  master: CourseTypeMasterNode[],
+  catalog: CourseCatalog,
+  master: CourseTypeMaster,
 ): RequirementStatus {
   const records = uniqueRecords(courses);
   const used = new Set<string>();
@@ -213,7 +214,7 @@ export function calculateRequirementStatus(
     {
       records: candidatesFor(records, catalog),
       used,
-      catalog,
+      catalog: catalog[Math.max(...Object.keys(catalog).map(Number))] ?? [],
       master,
       preferred: requirements.prefixes,
     },
