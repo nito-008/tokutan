@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "docs/plan",
+    "VALIBOT_MIGRATION.md",
+    "src/types/README.md",
+    "public/data/kdb.json",
+    "schema/requirements.json",
+    "package-lock.json"
+  ]
+}

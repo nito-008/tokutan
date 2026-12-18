@@ -10,13 +10,13 @@
     "allowJs": true,
     "noEmit": true,
     "strict": true,
-    "types": ["vinxi/types/client"],
+    "types": ["vite/client", "node"],
     "isolatedModules": true,
     "paths": {
       "~/*": ["./src/*"]
     },
     "skipLibCheck": true
   },
-  "include": ["src/**/*", "tests/**/*.ts", "app.config.ts"],
+  "include": ["src/**/*", "tests/**/*.ts", "vite.config.ts"],
   "exclude": ["node_modules"]
 }

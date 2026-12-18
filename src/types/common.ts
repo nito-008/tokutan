@@ -8,8 +8,8 @@ import * as v from "valibot";
 export const IdSchema = v.pipe(v.string(), v.minLength(1));
 export type Id = v.InferOutput<typeof IdSchema>;
 
-// ISO8601形式の日時文字列
-export const DateTimeSchema = v.pipe(v.string(), v.isoDateTime());
+// toISOString() が出力する秒・タイムゾーンを含む日時に、分精度の isoDateTime は使えない。
+export const DateTimeSchema = v.pipe(v.string(), v.isoTimestamp());
 export type DateTime = v.InferOutput<typeof DateTimeSchema>;
 
 // 年度

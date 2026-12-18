@@ -170,7 +170,9 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
         </DialogHeader>
 
         <input
-          ref={fileInputRef}
+          ref={(element) => {
+            fileInputRef = element;
+          }}
           type="file"
           accept=".json"
           class="hidden"

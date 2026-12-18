@@ -1,16 +1,14 @@
 // @refresh reload
 import { createHandler, StartServer } from "@solidjs/start/server";
-import { Title } from "chart.js";
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_TITLE, TWITTER_ACCOUNT } from "./const";
 
 export default createHandler(() => (
   <StartServer
     document={({ assets, children, scripts }) => (
-      <html lang="en">
+      <html lang="ja">
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <link rel="icon" href="/favicon.ico" />
           {assets}
 
           <title>{SITE_TITLE}</title>

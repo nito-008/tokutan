@@ -103,7 +103,11 @@ export const DonutChart: Component<DonutChartProps> = (props) => {
 
   return (
     <div class="relative w-64 h-64 mx-auto">
-      <canvas ref={canvasRef} />
+      <canvas
+        ref={(element) => {
+          canvasRef = element;
+        }}
+      />
       <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
         <span class="text-3xl font-bold">{percentage()}%</span>
         <span class="text-sm text-muted-foreground">

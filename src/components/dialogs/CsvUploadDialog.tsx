@@ -129,7 +129,14 @@ export const CsvUploadDialog: Component = () => {
             onDragLeave={handleDragLeave}
             onClick={handleClick}
           >
-            <input ref={fileInputRef} type="file" class="hidden" onChange={handleFileInput} />
+            <input
+              ref={(element) => {
+                fileInputRef = element;
+              }}
+              type="file"
+              class="hidden"
+              onChange={handleFileInput}
+            />
 
             <Show
               when={isLoading()}
