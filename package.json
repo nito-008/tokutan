@@ -22,7 +22,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "@kobalte/core": "0.13.15",
+    "@kobalte/core": "2.1.1",
     "@solidjs/router": "1.0.3",
     "@solidjs/start": "2.2.5",
     "chart.js": "4.6.3",
