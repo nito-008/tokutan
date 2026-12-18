@@ -1,6 +1,6 @@
 import type { GraduationRequirements } from "~/types";
 import { db } from "./index";
-import { IMPORTED_ID_PREFIX } from "./requirements";
+import { nanoid } from "nanoid";
 
 // ファイルからJSONを読み込み
 function readJsonFile<T>(file: File): Promise<T> {
@@ -10,7 +10,7 @@ function readJsonFile<T>(file: File): Promise<T> {
       try {
         const data = JSON.parse(e.target?.result as string);
         resolve(data);
-      } catch (_error) {
+      } catch {
         reject(new Error("JSONの解析に失敗しました"));
       }
     };
@@ -32,12 +32,12 @@ export async function importRequirements(file: File): Promise<GraduationRequirem
   const now = new Date().toISOString();
   const imported: GraduationRequirements = {
     ...data,
-    id: `${IMPORTED_ID_PREFIX}${Date.now()}`,
+    id: `requ_${nanoid()}`,
     isDefault: false,
     createdAt: now,
     updatedAt: now,
   };
 
-  await db.requirements.add(imported);
+  await db.requirements.add({ ...imported, imported: true });
   return imported;
 }

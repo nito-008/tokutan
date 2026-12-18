@@ -1,15 +1,6 @@
 import { getRequirementLabel } from "~/lib/requirements/label";
-import type { CoursePlan, EnrollmentData, GraduationRequirements, UserProfile } from "~/types";
+import type { GraduationRequirements } from "~/types";
 import { getAllRequirements } from "./requirements";
-
-export interface ExportData {
-  version: string;
-  exportedAt: string;
-  profiles: UserProfile[];
-  requirements: GraduationRequirements[];
-  enrollment: EnrollmentData[];
-  coursePlans: CoursePlan[];
-}
 
 // JSONファイルとしてダウンロード
 export function downloadJson(data: unknown, filename: string): void {

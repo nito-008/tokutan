@@ -9,7 +9,7 @@ export interface Setting {
 
 // Dexie DBクラス定義
 export class TokutanDB extends Dexie {
-  requirements!: EntityTable<GraduationRequirements, "id">;
+  requirements!: EntityTable<GraduationRequirements & { imported?: boolean }, "id">;
   enrollment!: EntityTable<EnrollmentData, "id">;
   profiles!: EntityTable<UserProfile, "id">;
   coursePlans!: EntityTable<CoursePlan, "id">;
