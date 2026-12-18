@@ -18,12 +18,21 @@
 > [!CAUTION]
 > 判定結果が正しいかどうかは必ず最新の履修要覧や支援室などで確認するようにしましょう。このツールを利用したことにより卒業に失敗したとしても、開発者は責任を負いません。
 
-## 科目区分の更新
+## KdBの更新
 
-`npm run gen:course-types` で[筑波大学の公式KdB](https://kdb.tsukuba.ac.jp/)から学群の科目区分を取得し、`public/data/course-types.json` を更新します。Python 3 とネットワーク接続が必要です。大学のサーバーに負荷をかけないように順番に問い合わせるため、数分かかります。
+[筑波大学の公式KdB](https://kdb.tsukuba.ac.jp/)の初期表示年度を使い、全科目CSVから `public/data/kdb.json` を、学群の要件別CSVから `public/data/course-types.json` を生成します。TWINSの履修記録との照合には「科目番号」を使います。「科目コード」は同じ授業でも異なる場合があります。
 
-- 公式KdBの初期表示年度を使い、「要件」メニューの各区分と科目一覧CSVの「科目番号」を対応付けます。TWINSの科目番号は「科目コード」と異なる場合があります。
-- `npm run test:course-types` で配布中の卒業要件が参照する区分と、体育の単位計上を確認できます。テストはオフラインでも実行できます。
-- `npm run deploy` は科目区分の再生成とテスト、ビルドを行ってから公開します。`npm run build` 単体ではリポジトリ内の科目区分をそのまま使います。
+### 定期更新
 
-科目名や単位数などの科目情報は、判定時に [s7tya/kdb-crawler](https://github.com/s7tya/kdb-crawler) から取得します。
+GitHub Actions の「Update KdB」は日本時間の毎朝5時17分に実行予定です。既定ブランチで手動実行もできます。取得、整合性テスト、型チェック、ビルド、配信ファイルの照合に成功した場合だけ、Cloudflare Pages の `tokutan` にデプロイします。途中で失敗すると公開中のファイルはそのまま残ります。
+
+初回設定では GitHub Actions のシークレットに `CLOUDFLARE_ACCOUNT_ID` と `CLOUDFLARE_API_TOKEN` を登録し、Pages の本番ブランチをリポジトリの既定ブランチに合わせます。APIトークンには対象アカウントの Cloudflare Pages 編集権限が必要です。
+
+### ローカルでの確認と通常のデプロイ
+
+- `npm run dev` と `npm run build` は手元のJSONを使います。
+- `npm run gen:kdb` は公式KdBから両方のJSONを再生成し、テストします。Python 3 とネットワーク接続が必要です。順番に取得するため数分かかります。
+- `npm run test:course-types` は全科目と科目区分の整合性、配布中の卒業要件、体育の単位計上をオフラインで確認します。
+- `npm run deploy` は手元のデータでテストとビルドを行い、公開します。大学への再取得は行いません。
+
+定期更新はリポジトリに書き戻さず、取得した2ファイルを実行結果の成果物 `kdb` として14日間保存します。手動で公開する際はデータを古い版に戻さないよう、直近の成功した実行の成果物を `public/data/` に展開してからデプロイしてください。
