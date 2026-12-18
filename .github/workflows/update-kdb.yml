@@ -44,8 +44,26 @@ jobs:
             public/data/course-types.json
           if-no-files-found: error
           retention-days: 14
-      - name: Deploy to Cloudflare Pages
-        run: npx --no-install wrangler pages deploy .output/public --project-name tokutan --branch "$GITHUB_REF_NAME"
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  publish:
+    needs: update
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kdb
+          path: public/data
+      - name: Commit only validated KdB files
+        run: |
+          git add -- public/data/kdb.json public/data/course-types.json
+          if git diff --cached --quiet; then
+            echo "KdB に変更はありません"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "公式KdBの変更を卒業判定に反映する" -- public/data/kdb.json public/data/course-types.json
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"

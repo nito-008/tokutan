@@ -15,7 +15,7 @@
     "gen:course-types": "npm run gen:kdb",
     "gen:kdb": "python3 scripts/generate-course-types.py && biome format --write public/data/course-types.json && npm run test:course-types",
     "predeploy": "npm run test:course-types && npm run build",
-    "deploy": "wrangler pages deploy .output/public"
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "@kobalte/core": "^0.13.11",
