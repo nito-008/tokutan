@@ -88,6 +88,27 @@ export const GraduationChecker: Component = () => {
                         .join("、")}
                     </p>
                   </Show>
+                  <Show
+                    when={result().unmatchedCourses?.some((c) => !c.courseId && c.grade === "認")}
+                  >
+                    <div class="text-sm">
+                      <p class="font-medium">要確認の認定科目（単位数に未算入）</p>
+                      <For
+                        each={result().unmatchedCourses?.filter(
+                          (c) => !c.courseId && c.grade === "認",
+                        )}
+                      >
+                        {(course) => (
+                          <p>
+                            {course.courseName}　{course.credits}単位
+                          </p>
+                        )}
+                      </For>
+                      <p class="text-muted-foreground">
+                        認定内容と算入先を支援室に確認してください。
+                      </p>
+                    </div>
+                  </Show>
                 </CardHeader>
                 <CardContent>
                   <DonutChart

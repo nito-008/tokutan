@@ -84,3 +84,17 @@ export function findRequirement(
     return r.major === major;
   });
 }
+
+/**
+ * @param requirements 利用可能な卒業要件
+ * @param selectedId 前回選択した要件ID
+ * @returns 保存済みの選択がない場合は配布データの既定の要件
+ */
+export function initialRequirement(
+  requirements: GraduationRequirements[],
+  selectedId?: string | null,
+) {
+  return (
+    requirements.find((r) => r.id === selectedId) ?? requirements.find((r) => r.isDefault) ?? null
+  );
+}

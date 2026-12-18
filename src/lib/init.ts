@@ -1,6 +1,7 @@
 import type { EnrollmentData, GraduationRequirements, UserProfile } from "~/types";
 import { getEnrollment } from "./db/enrollment";
 import { ensureDefaultProfile } from "./db/profiles";
+import { initialRequirement } from "./requirements/selector-utils";
 import { getAllRequirements } from "./db/requirements";
 
 export interface AppState {
@@ -15,10 +16,7 @@ export async function initializeApp(): Promise<AppState> {
   const profile = await ensureDefaultProfile();
 
   const available = await getAllRequirements();
-  const requirements =
-    available.find((req) => req.id === profile.selectedRequirementsId) ??
-    available.find((req) => req.isDefault) ??
-    null;
+  const requirements = initialRequirement(available, profile.selectedRequirementsId);
 
   // 履修データを取得
   const enrollment = (await getEnrollment(profile.id)) || null;

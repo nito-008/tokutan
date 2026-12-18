@@ -20,16 +20,47 @@ export function uniqueRecords(records: UserCourseRecord[]): UserCourseRecord[] {
   );
   const unique = new Map<string, UserCourseRecord>();
   for (const record of sorted) {
-    if (!unique.has(record.courseId)) unique.set(record.courseId, record);
+    const key = record.courseId || `row:${record.id}`;
+    if (!unique.has(key)) unique.set(key, record);
   }
   return [...unique.values()];
+}
+
+export type Candidate = UserCourseRecord & { possibleIds?: string[] };
+
+/**
+ * @param records 重複した再履修を除いた成績
+ * @param catalog 公式KdBの科目
+ * @returns 認定行には全候補を保持する。照合できない行は別途、未算入として表示する。
+ */
+export function candidatesFor(records: UserCourseRecord[], catalog: Course[]): Candidate[] {
+  const passed = new Set(
+    records.filter((c) => c.courseId && c.isPassed).map((c) => normalizeName(c.courseName)),
+  );
+  const candidates: Candidate[] = [];
+  for (const record of records) {
+    if (record.courseId) {
+      candidates.push(record);
+      continue;
+    }
+    const name = normalizeName(record.courseName);
+    if (record.grade !== "認" || !name || passed.has(name) || record.credits <= 0) continue;
+    const possibleIds = catalog
+      .filter((c) => normalizeName(c.name) === name && c.credits === record.credits)
+      .map((c) => c.id);
+    if (!possibleIds.length) continue;
+    // 代表の番号を割り振ると、同名科目の開設学類や対象クラスを誤って確定してしまう。
+    candidates.push({ ...record, possibleIds });
+    passed.add(name);
+  }
+  return candidates;
 }
 
 /** @returns 区分の科目番号を展開した照合条件と、各区分の科目一覧 */
 export function compileRule(
   rule: IncludeRules | undefined,
   master: CourseTypeMasterNode[],
-  defaultMatch: boolean,
+  mode: "include" | "exclude",
 ) {
   const names = new Set(rule?.courseNames?.map(normalizeName).filter(Boolean));
   const prefixes = rule?.prefixes?.map((p) => p.trim()).filter(Boolean) ?? [];
@@ -42,13 +73,20 @@ export function compileRule(
         ),
     );
   const empty = !names.size && !prefixes.length && !categories.length;
-  const matches = (course: MatchedCourse) =>
-    allowed(course.courseId, rule) &&
-    ((empty && defaultMatch) ||
-      names.has(normalizeName(course.courseName)) ||
-      names.has(course.courseId) ||
-      prefixes.some((p) => course.courseId.startsWith(p)) ||
-      categories.some((ids) => ids.has(course.courseId)));
+  const matches = (course: Candidate) => {
+    const nameMatches = names.has(normalizeName(course.courseName));
+    const matchesId = (id: string) =>
+      allowed(id, rule) &&
+      ((empty && mode === "include") ||
+        nameMatches ||
+        names.has(id) ||
+        prefixes.some((p) => id.startsWith(p)) ||
+        categories.some((ids) => ids.has(id)));
+    if (!course.possibleIds) return matchesId(course.courseId);
+    return mode === "include"
+      ? course.possibleIds.every(matchesId)
+      : course.possibleIds.some(matchesId);
+  };
   return { matches, categories };
 }
 
@@ -60,7 +98,7 @@ function allowed(id: string, rule?: IncludeRules): boolean {
 /** @returns 必修科目ごとに履修記録を1件、未履修なら表示用の科目情報を返す */
 export function namedRequirements(
   group: RequirementGroup,
-  records: UserCourseRecord[],
+  records: Candidate[],
   catalog: Course[],
   used: Set<string>,
   preferred?: string[],
@@ -75,10 +113,12 @@ export function namedRequirements(
     const expected = group.courseCredits?.[index];
     const record = records.find(
       (c) =>
-        !used.has(c.courseId) && accepts(c.courseId, c.courseName) && c.credits >= (expected ?? 0),
+        !used.has(c.id) &&
+        (c.possibleIds ?? [c.courseId]).every((id) => accepts(id, c.courseName)) &&
+        (expected === undefined || c.credits === expected),
     );
     if (record) {
-      used.add(record.courseId);
+      used.add(record.id);
       matches.push(record);
       continue;
     }

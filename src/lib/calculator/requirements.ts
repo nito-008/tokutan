@@ -10,10 +10,17 @@ import type {
   UserCourseRecord,
 } from "~/types";
 import type { CourseTypeMasterNode } from "../db/courseTypeMaster";
-import { compileRule, namedRequirements, selectCredits, uniqueRecords } from "./rules";
+import {
+  type Candidate,
+  candidatesFor,
+  compileRule,
+  namedRequirements,
+  selectCredits,
+  uniqueRecords,
+} from "./rules";
 
 type Context = {
-  records: UserCourseRecord[];
+  records: Candidate[];
   used: Set<string>;
   catalog: Course[];
   master: CourseTypeMasterNode[];
@@ -33,7 +40,7 @@ function totals(items: Pick<MatchedCourse, "credits" | "isPassed" | "isInProgres
 
 /** @returns 必修の指定科目と、互いに混ぜられない履修方法のうち最も充足したもの */
 function required(group: RequirementGroup, ctx: Context): GroupStatus {
-  const excluded = compileRule(group.excludeRules, ctx.master, false);
+  const excluded = compileRule(group.excludeRules, ctx.master, "exclude");
   const eligible = ctx.records.filter((c) => !excluded.matches(c));
   const named = namedRequirements(group, eligible, ctx.catalog, ctx.used, ctx.preferred);
   const requiredCredits = group.requiredCredits ?? named.reduce((sum, c) => sum + c.credits, 0);
@@ -41,12 +48,18 @@ function required(group: RequirementGroup, ctx: Context): GroupStatus {
   let best: UserCourseRecord[] = [];
   for (const rule of [group.includeRules, ...(group.alternativeRules ?? [])]) {
     if (!rule?.categories?.length && !rule?.prefixes?.length) continue;
-    const { matches, categories } = compileRule({ ...rule, courseNames: [] }, ctx.master, false);
+    const { matches, categories } = compileRule(
+      { ...rule, courseNames: [] },
+      ctx.master,
+      "include",
+    );
     const counts = new Map<Set<string>, number>();
     const candidates = eligible.filter((c) => {
-      if (ctx.used.has(c.courseId) || !matches(c)) return false;
+      if (ctx.used.has(c.id) || !matches(c)) return false;
       if (!rule.maxCoursesPerCategory) return true;
-      const category = categories.find((ids) => ids.has(c.courseId));
+      const category = categories.find((ids) =>
+        (c.possibleIds ?? [c.courseId]).every((id) => ids.has(id)),
+      );
       if (!category) return false;
       const count = counts.get(category) ?? 0;
       if (count >= rule.maxCoursesPerCategory) return false;
@@ -72,7 +85,7 @@ function required(group: RequirementGroup, ctx: Context): GroupStatus {
     )
       best = option;
   }
-  for (const c of best) ctx.used.add(c.courseId);
+  for (const c of best) ctx.used.add(c.id);
   const matchedCourses = [...named, ...best];
   const credits = totals(matchedCourses);
   return {
@@ -96,12 +109,12 @@ function allocate(subs: RequirementSubcategory[], ctx: Context) {
     if (sub.type === "required") return [];
     const budget = { remaining: sub.maxCredits ?? Infinity, needed: sub.minCredits };
     return sub.groups.map((group) => {
-      const included = compileRule(group.includeRules, ctx.master, true);
-      const excluded = compileRule(group.excludeRules, ctx.master, false);
+      const included = compileRule(group.includeRules, ctx.master, "include");
+      const excluded = compileRule(group.excludeRules, ctx.master, "exclude");
       const candidates = ctx.records.filter(
-        (c) => !ctx.used.has(c.courseId) && included.matches(c) && !excluded.matches(c),
+        (c) => !ctx.used.has(c.id) && included.matches(c) && !excluded.matches(c),
       );
-      for (const c of candidates) choices.set(c.courseId, (choices.get(c.courseId) ?? 0) + 1);
+      for (const c of candidates) choices.set(c.id, (choices.get(c.id) ?? 0) + 1);
       const status: GroupStatus = {
         groupId: group.id,
         requiredCredits: group.minCredits ?? 0,
@@ -118,7 +131,7 @@ function allocate(subs: RequirementSubcategory[], ctx: Context) {
   // 条件の狭いグループから埋め、複数の区分に入る科目は後に残す。
   pools.sort((a, b) => a.candidates.length - b.candidates.length);
   for (const pool of pools)
-    pool.candidates.sort((a, b) => (choices.get(a.courseId) ?? 0) - (choices.get(b.courseId) ?? 0));
+    pool.candidates.sort((a, b) => (choices.get(a.id) ?? 0) - (choices.get(b.id) ?? 0));
   for (const pass of ["group", "subcategory", "extra", "pending"] as const) {
     for (const { status, budget, candidates } of pools) {
       const limit = Math.min(
@@ -132,10 +145,10 @@ function allocate(subs: RequirementSubcategory[], ctx: Context) {
             ? budget.needed
             : limit;
       const available = candidates.filter(
-        (c) => !ctx.used.has(c.courseId) && (pass === "pending" ? c.isInProgress : c.isPassed),
+        (c) => !ctx.used.has(c.id) && (pass === "pending" ? c.isInProgress : c.isPassed),
       );
       for (const c of selectCredits(available, target, limit)) {
-        ctx.used.add(c.courseId);
+        ctx.used.add(c.id);
         status.matchedCourses.push(c);
         budget.remaining -= c.credits;
         if (pass === "pending") status.inProgressCredits += c.credits;
@@ -197,7 +210,13 @@ export function calculateRequirementStatus(
   const used = new Set<string>();
   const results = allocate(
     requirements.categories.flatMap((c) => c.subcategories),
-    { records, used, catalog, master, preferred: requirements.prefixes },
+    {
+      records: candidatesFor(records, catalog),
+      used,
+      catalog,
+      master,
+      preferred: requirements.prefixes,
+    },
   );
   const categoryStatuses = requirements.categories.map((category) => {
     const subcategoryStatuses = category.subcategories.map((s) => summarize(s, results));
@@ -221,7 +240,7 @@ export function calculateRequirementStatus(
       totalEarnedCredits >= requirements.totalCredits &&
       categoryStatuses.every((c) => c.isSatisfied),
     categoryStatuses,
-    unmatchedCourses: records.filter((c) => !used.has(c.courseId)),
+    unmatchedCourses: records.filter((c) => !used.has(c.id)),
     calculatedAt: new Date().toISOString(),
   };
 }

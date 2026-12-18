@@ -73,8 +73,8 @@ function parseCsvLine(line: string): TwinsCourse | null {
     type,
   ] = values;
 
-  // 科目番号がない場合はスキップ
-  if (!courseId) {
+  // 認定科目にはTWINSが科目番号を付けないことがある。
+  if (!courseId && (finalGrade !== "認" || !courseName)) {
     return null;
   }
 
