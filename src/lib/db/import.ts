@@ -1,43 +1,26 @@
 import type { GraduationRequirements } from "~/types";
 import { db } from "./index";
-import { nanoid } from "nanoid";
 
-// ファイルからJSONを読み込み
-function readJsonFile<T>(file: File): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const data = JSON.parse(e.target?.result as string);
-        resolve(data);
-      } catch {
-        reject(new Error("JSONの解析に失敗しました"));
-      }
-    };
-    reader.onerror = () => reject(new Error("ファイルの読み込みに失敗しました"));
-    reader.readAsText(file);
-  });
-}
-
-// 要件のみインポート
+/**
+ * @param file 利用者が選んだ卒業要件JSON
+ * @returns 新しいIDで保存したインポート要件
+ */
 export async function importRequirements(file: File): Promise<GraduationRequirements> {
-  const data = await readJsonFile<GraduationRequirements>(file);
-
-  // バリデーション
-  if (!data.id || !data.year || !data.department || !data.categories) {
+  const text = await file.text();
+  let data: GraduationRequirements;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("JSONの解析に失敗しました");
+  }
+  if (
+    !data?.id ||
+    !data.year ||
+    !data.department ||
+    !Array.isArray(data.categories) ||
+    !data.categories.length
+  ) {
     throw new Error("無効な要件ファイルです");
   }
-
-  // 新しいIDを生成（重複回避）
-  const now = new Date().toISOString();
-  const imported: GraduationRequirements = {
-    ...data,
-    id: `requ_${nanoid()}`,
-    isDefault: false,
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  await db.requirements.add({ ...imported, imported: true });
-  return imported;
+  return db.addImportedRequirement(data);
 }
