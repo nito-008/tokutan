@@ -20,6 +20,27 @@
         ]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "^(spawn_agent|followup_task)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/delegation.py\""
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/delegation.py\""
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

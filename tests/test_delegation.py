@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -36,25 +37,50 @@ class DelegationTest(unittest.TestCase):
         return json.loads(result.stdout)
 
     def test_read_only_and_privacy(self):
-        reply = self.hook("UserPromptSubmit", prompt="PRIVATE")
-        self.assertIn("サブエージェント", reply["hookSpecificOutput"]["additionalContext"])
-        for entry in self.scratch.rglob("*"):
-            if entry.is_file():
-                self.assertNotIn("PRIVATE", entry.read_text())
-        self.assertEqual(self.hook("Stop"), {})
+        reply = self.hook("UserPromptSubmit", prompt="PRIVATE", transcript_path="UNREADABLE")
+        context = reply["hookSpecificOutput"]["additionalContext"]
+        for term in ("並列", "軽量モデル", "画像入力対応モデル", "推論力", "既定値を継承", "npm run verify"):
+            self.assertIn(term, context)
+        states = [entry for entry in self.scratch.rglob("*") if entry.is_file()]
+        self.assertEqual(len(states), 1)
+        self.assertRegex(states[0].read_text(), r"^[0-9a-f]{64}$")
+        self.assertEqual(self.hook("Stop", last_assistant_message="PRIVATE"), {})
 
     def test_delegation_survives_steering(self):
         self.hook("UserPromptSubmit")
-        self.hook("SubagentStart", agent_id="child")
+        self.hook("SubagentStart", agent_id="child", turn_id="child-t1")
+        self.hook("PostToolUse", tool_name="spawn_agent", tool_input={"message": "PRIVATE"})
         self.hook("UserPromptSubmit")
         (self.repo / "file").write_text("x")
         self.assertEqual(self.hook("Stop"), {})
+
+    def test_followup_counts_as_delegation(self):
+        matcher = self.hooks["PostToolUse"][0]["matcher"]
+        for tool in ("spawn_agent", "followup_task"):
+            self.assertIsNotNone(re.search(matcher, tool))
+        self.assertIsNone(re.search(matcher, "send_message"))
+        self.hook("UserPromptSubmit")
+        self.hook("PostToolUse", tool_name="followup_task", tool_input={"target": "child"})
+        (self.repo / "file").write_text("x")
+        self.assertEqual(self.hook("Stop"), {})
+
+    def test_child_context_and_events_do_not_count_as_parent_delegation(self):
+        self.hook("UserPromptSubmit")
+        start = self.hook("SubagentStart", agent_id="child", turn_id="child-t1")
+        prompt = self.hook("UserPromptSubmit", agent_id="child", turn_id="child-t1")
+        self.assertIn("再委譲はしない", start["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(start["hookSpecificOutput"]["additionalContext"], prompt["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(len([entry for entry in self.scratch.rglob("*") if entry.is_file()]), 1)
+        self.hook("PostToolUse", tool_name="spawn_agent", agent_id="child")
+        self.hook("PostToolUse", tool_name="send_message")
+        (self.repo / "file").write_text("x")
+        self.assertEqual(self.hook("Stop")["decision"], "block")
 
     def test_other_turn_or_session_does_not_count(self):
         (self.repo / "file").write_text("x")
         self.hook("UserPromptSubmit")
-        self.hook("SubagentStart", agent_id="child", turn_id="t2")
-        self.hook("SubagentStart", agent_id="child", session_id="another")
+        self.hook("PostToolUse", tool_name="spawn_agent", turn_id="t2")
+        self.hook("PostToolUse", tool_name="spawn_agent", session_id="another")
         (self.repo / "file").write_text("another change")
         self.assertEqual(self.hook("Stop")["decision"], "block")
         self.assertEqual(self.hook("Stop"), {})
@@ -73,6 +99,30 @@ class DelegationTest(unittest.TestCase):
         self.hook("UserPromptSubmit")
         (self.repo / "new").touch()
         self.assertEqual(self.hook("Stop", stop_hook_active=True), {})
+        self.assertEqual(self.hook("Stop"), {})
+
+    def test_interruption_discards_baseline(self):
+        self.hook("UserPromptSubmit")
+        self.assertEqual(self.hook("Interrupt"), {})
+        (self.repo / "file").write_text("x")
+        self.assertEqual(self.hook("Stop"), {})
+
+    def test_existing_work_is_not_a_change_in_this_turn(self):
+        (self.repo / "file").write_text("x")
+        self.hook("UserPromptSubmit")
+        self.assertEqual(self.hook("Stop"), {})
+
+    def test_missing_turn_id_keeps_guidance_without_tracking(self):
+        reply = self.hook("UserPromptSubmit", turn_id=None)
+        self.assertIn("オーケストレーター", reply["hookSpecificOutput"]["additionalContext"])
+        (self.repo / "new").touch()
+        self.assertEqual(self.hook("Stop", turn_id=None), {})
+        self.assertEqual(list(self.scratch.iterdir()), [])
+
+    def test_plan_mode_keeps_guidance_without_tracking(self):
+        reply = self.hook("UserPromptSubmit", permission_mode="plan")
+        self.assertIn("hookSpecificOutput", reply)
+        self.assertEqual(list(self.scratch.iterdir()), [])
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Codex の変更を伴うターンで、作業分担を一度だけ促す。"""
+"""Codex の作業分担を案内し、親ターンでの委譲を確認する。"""
 
 import hashlib
 import json
@@ -9,11 +9,19 @@ import sys
 import tempfile
 
 
-REMINDER = (
-    "親エージェントは実装・調査を原則サブエージェントと分担してください。"
-    "作業範囲を分け、独立した検証も活用してください。"
-    "ユーザーが分担を望まない場合、簡単な応答や利用できない場合は除きます。"
+PARENT_CONTEXT = """親エージェントはオーケストレーターとして、実装と調査を原則サブエージェントに分担してください。ユーザーの指示を優先し、単純な応答や委譲ツールを使えない場合は親が担当します。
+
+1. 作業を始める前に、調査・実装・独立した検証のうち必要な担当を決めてください。編集範囲の重ならない作業を並列に進め、依存する作業は前の結果を受けて開始してください。
+2. 起動前に、そのセッションのモデル一覧や起動ツールの説明で利用可能なモデルと推論設定を確認してください。限定的な調査・定型作業には軽量モデル、通常の実装にはコーディングに適した高速モデル、画像や画面の評価には画像入力対応モデル、複雑な設計・原因調査には推論力の高いモデルを選んでください。ユーザーのモデル指定を優先し、候補や指定方法を確認できなければモデル引数を省略して既定値を継承してください。
+3. 各担当には目的、編集可能なファイルまたは読み取り専用の範囲、制約、成果物、検証方法を渡してください。
+4. 親は必要な結果が揃うまで待ち、独立した検証結果と実際の差分を照合してください。結果を統合し、変更のあるタスクは npm run fix、npm run typecheck、npm run verify まで実施してください。"""
+
+SUBAGENT_CONTEXT = (
+    "親エージェントから割り当てられた範囲と権限で作業し、再委譲はしないでください。"
+    "結果、変更したファイル、検証結果、未解決事項を親に報告してください。"
 )
+
+DELEGATION_TOOLS = {"spawn_agent", "followup_task"}
 
 
 def snapshot():
@@ -38,33 +46,67 @@ def snapshot():
     return digest.hexdigest()
 
 
-def respond(event):
-    """プロンプト本文や会話履歴を参照せず、同じ親セッション・ターンの起動のみ数える。"""
-    kind = event["hook_event_name"]
+def turn_state_path(event):
+    """セッションとターンをハッシュ化し、非公開の一時ファイルのパスを返す。"""
     key = [str(Path.cwd()), event.get("session_id"), event.get("turn_id")]
     if not all(key):
-        return {}
+        return None
     folder = Path(tempfile.gettempdir()) / f"tokutan-delegation-{os.getuid()}"
     folder.mkdir(mode=0o700, exist_ok=True)
-    if folder.is_symlink() or folder.stat().st_uid != os.getuid() or folder.stat().st_mode & 0o077:
+    stat = folder.lstat()
+    if not folder.is_dir() or folder.is_symlink() or stat.st_uid != os.getuid() or stat.st_mode & 0o077:
         raise PermissionError("非公開の作業用ディレクトリが必要です")
-    state = folder / hashlib.sha256(json.dumps(key).encode()).hexdigest()
+    return folder / hashlib.sha256(json.dumps(key).encode()).hexdigest()
+
+
+def track_parent_turn(kind, event):
+    """親ターンの変更と委譲を照合し、必要な場合だけ完了前の確認を返す。"""
+    state = turn_state_path(event)
+    if state is None:
+        return {}
     if kind == "UserPromptSubmit":
         if not state.exists():
-            state.write_text(snapshot())
-        return {"hookSpecificOutput": {"hookEventName": kind, "additionalContext": REMINDER}}
-    if kind == "SubagentStart" and event.get("agent_id"):
-        state.write_text("started")
-    if kind == "Stop" and state.exists():
-        before = state.read_text()
+            before = snapshot()
+            with state.open("x", encoding="utf-8") as baseline:
+                baseline.write(before)
+    elif kind == "PostToolUse" and event.get("tool_name") in DELEGATION_TOOLS:
+        # SubagentStart の turn_id は子のものなので、親のツール成功イベントを使う。
+        with state.open("r+", encoding="utf-8") as baseline:
+            baseline.write("delegated")
+            baseline.truncate()
+    elif kind == "Interrupt" or event.get("stop_hook_active"):
+        state.unlink(missing_ok=True)
+    elif kind == "Stop":
+        before = state.read_text(encoding="utf-8")
         state.unlink()
-        if not event.get("stop_hook_active") and before != "started" and before != snapshot():
+        if before != "delegated" and before != snapshot():
             return {
                 "decision": "block",
-                "reason": "このターンに変更があり、サブエージェントの起動記録がありません。"
-                          "独立した確認を依頼してください。例外に当たる場合はそのまま完了できます。",
+                "reason": "このターンに作業ツリーまたはコミットの変更があり、親からの委譲を確認できませんでした。"
+                          "分担できる作業があれば、適切なモデルのサブエージェントに独立した確認を依頼し、結果を照合してください。"
+                          "ユーザーの指示やツールの可用性により分担できない場合は、そのまま完了してください。",
             }
     return {}
+
+
+def respond(event):
+    """会話本文にアクセスせず、親と子それぞれに必要なフック応答を返す。"""
+    kind = event.get("hook_event_name")
+    if kind == "SubagentStart" or event.get("agent_id"):
+        if kind in {"UserPromptSubmit", "SubagentStart"}:
+            return {"hookSpecificOutput": {"hookEventName": kind, "additionalContext": SUBAGENT_CONTEXT}}
+        return {}
+
+    reply = {}
+    if kind in {"UserPromptSubmit", "PostToolUse", "Interrupt", "Stop"} and event.get("permission_mode") != "plan":
+        try:
+            reply = track_parent_turn(kind, event)
+        except (OSError, subprocess.CalledProcessError):
+            # 記録を取得できない場合は、作業分担を確認できる根拠がない。
+            pass
+    if kind == "UserPromptSubmit":
+        return {"hookSpecificOutput": {"hookEventName": kind, "additionalContext": PARENT_CONTEXT}}
+    return reply
 
 
 if __name__ == "__main__":
