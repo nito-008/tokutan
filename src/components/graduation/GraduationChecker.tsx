@@ -1,13 +1,20 @@
-import { type Component, createEffect, createSignal, For, onCleanup, Show } from "solid-js";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Switch, SwitchControl, SwitchLabel } from "~/components/ui/switch";
+import {
+  type Component,
+  createEffect,
+  createSignal,
+  lazy,
+  onCleanup,
+  Show,
+  Suspense,
+} from "solid-js";
 import { calculateRequirementStatus } from "~/lib/calculator/requirements";
 import { getCourseTypeMaster } from "~/lib/db/courseTypeMaster";
 import { fetchKdb } from "~/lib/db/kdb";
 import { useAppState } from "~/stores/appState";
 import type { RequirementStatus } from "~/types";
-import { DonutChart, getCategoryColor } from "./DonutChart";
-import { RequirementTree } from "./RequirementTree";
+import { HandbookTable } from "./HandbookTable";
+
+const GraduationDetails = lazy(() => import("./GraduationDetails"));
 
 export const GraduationChecker: Component = () => {
   const appState = useAppState();
@@ -15,15 +22,19 @@ export const GraduationChecker: Component = () => {
   const [failed, setFailed] = createSignal(false);
   const [showGrades, setShowGrades] = createSignal(false);
 
+  const activeRequirements = () => {
+    const state = appState();
+    return state?.enrollment || state?.requirements?.handbookPage ? state?.requirements : null;
+  };
+
   // 要件充足状況を計算
   createEffect(() => {
-    const state = appState();
-    const requirements = state?.requirements;
-    const enrollment = state?.enrollment;
+    const requirements = activeRequirements();
+    const enrollment = appState()?.enrollment;
 
     setStatus(undefined);
     setFailed(false);
-    if (!requirements || !enrollment) {
+    if (!requirements) {
       return;
     }
 
@@ -35,7 +46,9 @@ export const GraduationChecker: Component = () => {
     void Promise.all([fetchKdb(), getCourseTypeMaster()])
       .then(([courses, master]) => {
         if (!cancelled)
-          setStatus(calculateRequirementStatus(requirements, enrollment.courses, courses, master));
+          setStatus(
+            calculateRequirementStatus(requirements, enrollment?.courses ?? [], courses, master),
+          );
       })
       .catch((error) => {
         if (cancelled) return;
@@ -46,109 +59,37 @@ export const GraduationChecker: Component = () => {
 
   return (
     <div class="space-y-6">
-      <Show when={appState()?.enrollment && appState()?.requirements}>
-        <Show
-          when={status()}
-          fallback={
-            <Show when={failed()} fallback={<output>卒業要件を判定中...</output>}>
-              <p role="alert">
-                卒業要件を判定できませんでした。通信環境を確認してページを再読み込みしてください。
-              </p>
-            </Show>
-          }
-        >
-          {(result) => (
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <Card class="lg:col-span-1">
-                <Show
-                  when={
-                    result().isGraduationEligible ||
-                    result().totalEarnedCredits < result().totalRequiredCredits
-                  }
-                >
-                  <CardHeader>
-                    <CardTitle class="text-2xl flex items-center gap-2">
-                      <Show
-                        when={result().isGraduationEligible}
-                        fallback={
-                          <span>
-                            卒業まであと&nbsp;
-                            {result().totalRequiredCredits - result().totalEarnedCredits}単位!
-                          </span>
-                        }
-                      >
-                        <span class="font-keifont">そつぎょう！</span>
-                      </Show>
-                    </CardTitle>
-                  </CardHeader>
+      <Show when={activeRequirements()}>
+        {(definition) => (
+          <Show
+            when={status()}
+            fallback={
+              <Show when={failed()} fallback={<output>卒業要件を判定中...</output>}>
+                <p role="alert">
+                  卒業要件を判定できませんでした。通信環境を確認してページを再読み込みしてください。
+                </p>
+              </Show>
+            }
+          >
+            {(result) => (
+              <>
+                <Show when={definition().handbookPage}>
+                  <HandbookTable requirements={definition()} status={result()} />
                 </Show>
-                <CardContent>
-                  <DonutChart
-                    categoryStatuses={result().categoryStatuses ?? []}
-                    totalEarned={result().totalEarnedCredits ?? 0}
-                    totalRequired={result().totalRequiredCredits ?? 0}
-                  />
-
-                  {/* 凡例 */}
-                  <div class="mt-4 space-y-2">
-                    <For each={result().categoryStatuses}>
-                      {(cat) => (
-                        <div class="flex items-center gap-2 text-sm">
-                          <div
-                            class="w-3 h-3 rounded"
-                            style={{
-                              "background-color": getCategoryColor(cat.categoryName),
-                            }}
-                          />
-                          <span>{cat.categoryName}</span>
-                          <span class="ml-auto text-muted-foreground">
-                            {cat.earnedCredits}/{cat.requiredCredits}
-                          </span>
-                        </div>
-                      )}
-                    </For>
-                    {/* 未取得の凡例アイテム */}
-                    <Show
-                      when={
-                        (result().totalRequiredCredits ?? 0) > (result().totalEarnedCredits ?? 0)
-                      }
-                    >
-                      <div class="flex items-center gap-2 text-sm">
-                        <div class="w-3 h-3 rounded" style={{ "background-color": "#e5e7eb" }} />
-                        <span>未取得</span>
-                        <span class="ml-auto text-muted-foreground">
-                          {(result().totalRequiredCredits ?? 0) -
-                            (result().totalEarnedCredits ?? 0)}
-                        </span>
-                      </div>
-                    </Show>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card class="lg:col-span-2">
-                <CardHeader class="flex flex-row items-center justify-between">
-                  <Switch
-                    checked={!showGrades()}
-                    onChange={(v) => setShowGrades(!v)}
-                    class="flex items-center gap-2"
-                  >
-                    <SwitchLabel>とくたん！/らくたん！</SwitchLabel>
-                    <SwitchControl />
-                  </Switch>
-                </CardHeader>
-                <CardContent>
-                  <RequirementTree
-                    categoryStatuses={result().categoryStatuses ?? []}
-                    unmatchedCourses={result().unmatchedCourses ?? []}
-                    requirements={appState()?.requirements ?? undefined}
-                    showGrades={showGrades()}
-                  />
-                </CardContent>
-              </Card>
-            </div>
-          )}
-        </Show>
+                <Show when={appState()?.enrollment}>
+                  <Suspense>
+                    <GraduationDetails
+                      requirements={definition()}
+                      status={result()}
+                      showGrades={showGrades()}
+                      onShowGradesChange={setShowGrades}
+                    />
+                  </Suspense>
+                </Show>
+              </>
+            )}
+          </Show>
+        )}
       </Show>
     </div>
   );

@@ -9,6 +9,7 @@ import { RequirementCategorySchema } from "./category";
 export const GraduationRequirementsSchema = v.object({
   id: IdSchema,
   year: YearSchema,
+  handbookPage: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
   department: v.pipe(v.string(), v.minLength(1)),
   major: v.optional(v.string()),
   prefixes: v.optional(v.array(v.pipe(v.string(), v.minLength(1)))),

@@ -2,6 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/nito-008/tokutan/refs/heads/main/schema/requirements.json",
   "id": "requ_wDDIq536IBtU33wmoaDzT",
   "year": 2024,
+  "handbookPage": 71,
   "department": "工学システム学類",
   "major": "エネルギー・メカニクス主専攻",
   "prefixes": ["FA", "FG"],
@@ -59,28 +60,32 @@
               "minCredits": 1,
               "includeRules": {
                 "prefixes": ["FG11", "FG41"]
-              }
+              },
+              "handbookLabel": "FG11、FG41で始まる科目（設計・システム系）"
             },
             {
               "id": "grup_u9fyde3QOGKBBwBLSatbJ",
               "minCredits": 1,
               "includeRules": {
                 "prefixes": ["FG12", "FG42"]
-              }
+              },
+              "handbookLabel": "FG12、FG42で始まる科目（材料・バイオ系）"
             },
             {
               "id": "grup_nn793UCAmV7d2YqyM3tn8",
               "minCredits": 1,
               "includeRules": {
                 "prefixes": ["FG13", "FG43"]
-              }
+              },
+              "handbookLabel": "FG13、FG43で始まる科目（実務系）"
             },
             {
               "id": "grup_-8jeqnZjsa8jKTe6jvBwj",
               "minCredits": 23,
               "includeRules": {
                 "prefixes": ["FG17", "FG44", "FG45"]
-              }
+              },
+              "handbookLabel": "FG17、FG44、FG45で始まる科目"
             },
             {
               "id": "grup_cN9ZbtpN8jpiE1TF-N0xd",
@@ -90,7 +95,8 @@
               },
               "excludeRules": {
                 "courseNames": ["工学システム概論"]
-              }
+              },
+              "handbookLabel": "FG、FF2〜FF5、GB2〜GB4で始まる授業科目（工学システム概論を除く）\nFA00で始まる授業科目"
             },
             {
               "id": "grup__7DDO-Tuu83qlkEKbJteu",
@@ -131,7 +137,8 @@
                   "地域まちづくり論"
                 ],
                 "allowedPrefixes": ["FH", "YA", "YB"]
-              }
+              },
+              "handbookLabel": "FH、YA、YBで始まる建築士試験受験資格の指定科目"
             }
           ],
           "notes": "FJで始まる科目は学類長が指定したものだけが対象です。自動判定には含めていません。FH・YA・YBで始まる科目は2024年度の建築士試験指定科目表に基づいて判定します。"
@@ -205,7 +212,8 @@
                     "middleCategory": "ファーストイヤーセミナー"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "総合科目（ファーストイヤーセミナー、学問への誘い）"
             },
             {
               "id": "grup_MFhiCYh-lgb_bWRynQ4Dc",
@@ -217,7 +225,8 @@
                     "middleCategory": "学問への誘い"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "総合科目（ファーストイヤーセミナー、学問への誘い）"
             },
             {
               "id": "grup_HpVNSrozkVOwrGDPzQfgt",
@@ -237,7 +246,8 @@
                     "middleCategory": "人文、比文、日日、応理、工シス、社工、総学1,2組（春学期1年次）"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "体育"
             },
             {
               "id": "grup_kOeEBIiddY_9dIarcR_y3",
@@ -257,7 +267,8 @@
                     "middleCategory": "人文、比文、日日、応理、工シス、社工、総学1,2組（秋学期1年次）"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "体育"
             },
             {
               "id": "grup_xBcNTdHH_g_oHeYPCjavZ",
@@ -269,7 +280,8 @@
                     "middleCategory": "国際、生物、地球、応理、工シス、看護（春学期2年次）"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "体育"
             },
             {
               "id": "grup_7w7Zb97F2bDSsH3MHoRhK",
@@ -281,7 +293,8 @@
                     "middleCategory": "国際、生物、地球、応理、工シス、看護（秋学期2年次）"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "体育"
             },
             {
               "id": "grup_giMLSrfnR-8gj535jw9jO",
@@ -308,7 +321,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "handbookLabel": "体育"
             },
             {
               "id": "grup_-SRUPmF3zzMHI-Wf2s08K",
@@ -322,7 +336,8 @@
                   "English Presentation Skills II"
                 ]
               },
-              "courseCredits": [1, 1, 1, 1]
+              "courseCredits": [1, 1, 1, 1],
+              "handbookLabel": "第1外国語（英語）"
             },
             {
               "id": "grup_jETm0t8zoODDBE-Q2XQxE",
@@ -334,7 +349,8 @@
                     "middleCategory": "情報リテラシー（講義）"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "情報"
             },
             {
               "id": "grup_RXTtl9V2MiDuSxFQtta_Z",
@@ -346,7 +362,8 @@
                     "middleCategory": "情報リテラシー（演習）"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "情報"
             },
             {
               "id": "grup_wjwQiFsBumWeGwCD3AtwG",
@@ -358,7 +375,8 @@
                     "middleCategory": "データサイエンス"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "情報"
             }
           ]
         },
@@ -383,7 +401,8 @@
                   }
                 ]
               },
-              "maxCredits": 3
+              "maxCredits": 3,
+              "handbookLabel": "総合科目（学士基盤科目）"
             },
             {
               "id": "grup_frvuoGh_cx1wWFk9MDSVz",
@@ -395,7 +414,8 @@
                   }
                 ]
               },
-              "maxCredits": 1
+              "maxCredits": 1,
+              "handbookLabel": "体育"
             },
             {
               "id": "grup_Xw_oO8O4oHF-T-2Xt8NBc",
@@ -428,7 +448,8 @@
                   }
                 ]
               },
-              "maxCredits": 4
+              "maxCredits": 4,
+              "handbookLabel": "第2外国語（初修外国語）"
             },
             {
               "id": "grup_ffz0TL5jiCeCNvNKQ_S97",
@@ -440,7 +461,8 @@
                   }
                 ]
               },
-              "maxCredits": 1
+              "maxCredits": 1,
+              "handbookLabel": "芸術"
             },
             {
               "id": "grup_pdxesqmQjgo4ohj2QqnJ_",
@@ -452,7 +474,8 @@
                   }
                 ]
               },
-              "maxCredits": 1
+              "maxCredits": 1,
+              "handbookLabel": "国語"
             }
           ]
         }
@@ -526,7 +549,8 @@
                     "majorCategory": "専門基礎科目・専門科目"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "他学群又は他学類の授業科目"
             },
             {
               "id": "grup_zgQJHYoJ2iF3rWc31kpYT",
@@ -535,7 +559,8 @@
                 "courseNames": ["工学システム概論"],
                 "allowedPrefixes": ["FG"]
               },
-              "maxCredits": 1
+              "maxCredits": 1,
+              "handbookLabel": "工学システム概論"
             },
             {
               "id": "grup_rJtm_OLX6TaGDzF-ITcmb",
@@ -546,7 +571,8 @@
                     "majorCategory": "博物館"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "博物館に関する科目"
             },
             {
               "id": "grup_emiyZGU6nEHTDRyfvEukf",
@@ -557,7 +583,8 @@
                     "majorCategory": "教職"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "教職に関する科目"
             },
             {
               "id": "grup_bH4xQCI-yuXgoUlzktkuq",
@@ -568,7 +595,8 @@
                     "majorCategory": "自由科目（特設）"
                   }
                 ]
-              }
+              },
+              "handbookLabel": "特設自由科目"
             }
           ],
           "notes": "他学群・他学類の科目だけで6単位以上が必要です。工学システム概論、博物館・教職に関する科目、特設自由科目はこの6単位に含めません。"
