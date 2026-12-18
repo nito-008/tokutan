@@ -31,7 +31,7 @@
     "dexie": "4.4.7",
     "lucide-solid": "1.94.0",
     "nanoid": "6.0.2",
-    "solid-js": "1.9.21",
+    "solid-js": "2.0.5",
     "tailwind-merge": "3.7.3",
     "tailwindcss-animate": "1.0.7",
     "valibot": "1.6.0"
