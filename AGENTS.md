@@ -1,4 +1,11 @@
-# University of Tsukuba Graduation Requirement Checker - Implementation Plan Overview
+# University of Tsukuba Graduation Requirement Checker
+
+## 開発時の判断
+
+- 実装と調査は原則サブエージェントに分担する。独立した検証を依頼し、親が結果を照合する。単純な返答、ユーザーの指示、ツールが使えない場合は例外とする。
+- 同じ指摘を受けたら、決定論的に検出できることは検証スクリプト・回帰テスト・フックに移す。個別の科目番号を判定コードに埋め込まない。テストに個人情報を残さない。
+- 依頼のない表示・文言・書体の変更をしない。UIテストは原則不要。編集・新規作成は無効のまま、配布データは永続化しない。保存済みの成績、設定、インポートは維持する。
+- 承認を要する操作は対象を特定した利用者の明示指示がある場合に限る。前の許可を使い回さない。フックを無効化したり、別の経路で実行したりしない。詳細は [開発時の検査](docs/development.md) を参照。
 
 ## Project Overview
 
@@ -9,7 +16,7 @@ A web application for University of Tsukuba students to check their graduation r
 - **Framework**: SolidStart + SolidUI
 - **Styling**: TailwindCSS
 - **Database**: IndexedDB (In-browser persistence)
-- **Course Data Source**: kdb-crawler ([https://raw.githubusercontent.com/s7tya/kdb-crawler/master/dist/kdb.json](https://raw.githubusercontent.com/s7tya/kdb-crawler/master/dist/kdb.json))
+- **Course Data Source**: [筑波大学公式KdB](https://kdb.tsukuba.ac.jp/)。卒業要件には入学年度、履修科目の照合にはTWINSの開講年度を使う。
 
 ## Key Features
 
@@ -20,13 +27,6 @@ A web application for University of Tsukuba students to check their graduation r
 3. **Detailed Requirements**: Show achievement status for each specific requirement category.
 4. **Customization**: Support for different colleges (Gakurui) and admission years.
 5. **Export/Import Requirements**: Share graduation requirement definitions via JSON.
-
-### Tab 2: 4-Year Course Management
-
-1. **Semester Management**: Manage courses for each semester over 4 years.
-2. **Grade Integration**: Reflect grades from TWINS data.
-3. **Credit Visualization**: Visualize credit acquisition progress.
-4. **Planning Support**: Assist in creating future course plans.
 
 ## Data Structure Overview
 
@@ -70,56 +70,6 @@ npx nanoid
 Then prepend the appropriate 4-character prefix followed by an underscore.
 
 **Example**: `catg_V1StGXR8_Z5jdHi6B-myT`
-
-## Screen Layout
-
-```text
-┌─────────────────────────────────────────┐
-│  Header: Logo + Export/Import           │
-├─────────────────────────────────────────┤
-│  Tabs: [Graduation Check] [Course Mgmt] │
-├─────────────────────────────────────────┤
-│                                         │
-│  Main Content Area                      │
-│                                         │
-└─────────────────────────────────────────┘
-```
-
-## File Structure
-
-```text
-src/
-├── routes/
-│   ├── index.tsx              # Main Page
-│   └── [...404].tsx
-├── components/
-│   ├── ui/                    # SolidUI Components
-│   ├── GraduationChecker/     # Graduation check related components
-│   │   ├── RequirementEditor.tsx
-│   │   ├── RequirementChart.tsx
-│   │   ├── RequirementDetail.tsx
-│   │   └── CsvUploader.tsx
-│   └── CourseManager/         # Course management related components
-│       ├── SemesterView.tsx
-│       ├── CourseCard.tsx
-│       └── CourseSearch.tsx
-├── lib/
-│   ├── utils.ts
-│   ├── db/                    # IndexedDB operations
-│   │   ├── index.ts
-│   │   ├── requirements.ts
-│   │   └── courses.ts
-│   ├── parsers/               # Data parsers
-│   │   ├── twins-csv.ts
-│   │   └── kdb.ts
-│   └── types/                 # TypeScript definitions
-│       ├── requirements.ts
-│       ├── course.ts
-│       └── twins.ts
-└── stores/                    # State management
-    ├── requirements.ts
-    └── courses.ts
-```
 
 ## SolidUI
 
@@ -199,11 +149,11 @@ src/
 ## Git Operations
 
 - Please commit in Japanese at the timing of feature-by-feature, document updates, library updates, etc.
-- Push operations and reset operations are prohibited.
+- resetは禁止。push・本番反映は今回の明示許可がない限り禁止。既存の定期更新は検証済みの公式KdBデータ2ファイルに限る。
 
 ## Task Completion
 
-- After completing a task, run `npm run fix` and `npm run typecheck`. If errors occur, fix them.
+- After completing a task, run `npm run fix`, `npm run typecheck` and `npm run verify`. If errors occur, fix them.
 
 ## Shell Operations (Character encoding error instructions for Codex)
 

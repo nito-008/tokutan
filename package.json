@@ -13,13 +13,16 @@
     "check": "run-p --node-run --print-label format:check lint typecheck",
     "fix": "npm run lint:fix && npm run format",
     "gen": "node --import tsx scripts/generate-schemas.ts",
-    "test": "npm run test:course-types && npm run test:schemas",
+    "test": "npm run test:course-types && npm run test:schemas && npm run test:guards",
     "test:schemas": "vitest run src/types",
     "test:course-types": "python3 tests/test_course_types.py && node --import tsx --test tests/*.test.ts",
     "gen:course-types": "npm run gen:kdb",
     "gen:kdb": "python3 scripts/generate-course-types.py && oxfmt --write public/data/course-types.json && npm test",
-    "predeploy": "npm test && npm run build",
-    "deploy": "wrangler deploy"
+    "deploy": "python3 scripts/guard.py deploy && npm run verify && npm run build && wrangler deploy",
+    "hooks": "husky",
+    "prepare": "husky",
+    "verify": "npm run check && npm test",
+    "test:guards": "python3 -B -m unittest discover -s tests -p 'test_guard*.py' && python3 -B tests/test_delegation.py"
   },
   "dependencies": {
     "@kobalte/core": "0.13.15",
@@ -41,7 +44,6 @@
     "@types/node": "26.6.12",
     "@valibot/to-json-schema": "1.8.1",
     "husky": "9.1.7",
-    "lint-staged": "17.7.0",
     "nitro": "3.0.261211-rc",
     "npm-run-all2": "9.1.0",
     "oxfmt": "0.83.0",
@@ -55,12 +57,5 @@
   },
   "engines": {
     "node": ">=26.15.1"
-  },
-  "lint-staged": {
-    "*.{js,jsx,ts,tsx}": [
-      "oxlint --fix",
-      "oxfmt --write"
-    ],
-    "*.{json,jsonc,css,md,yml,yaml}": "oxfmt --write --no-error-on-unmatched-pattern"
   }
 }

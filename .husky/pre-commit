@@ -1,1 +1,1 @@
-npx --no-install lint-staged
+python3 scripts/guard.py commit
