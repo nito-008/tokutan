@@ -1,9 +1,10 @@
-import { type Component, Show } from "solid-js";
+import { type Component, type JSX, Show } from "solid-js";
 import { creditShortage, type Credits, hasUnmetBreakdown } from "~/lib/requirements/credits";
 
 interface CreditLineProps {
   label: string;
   credits: Credits;
+  labelSuffix?: JSX.Element;
 }
 
 export const CreditLine: Component<CreditLineProps> = (props) => {
@@ -26,6 +27,14 @@ export const CreditLine: Component<CreditLineProps> = (props) => {
       >
         <span data-field="label" class="min-w-0 whitespace-pre-line text-balance wrap-anywhere">
           {props.label}
+          <Show when={props.labelSuffix}>
+            {(suffix) => (
+              <>
+                {"\u2060"}
+                {suffix()}
+              </>
+            )}
+          </Show>
         </span>
         <span
           data-field="credits"

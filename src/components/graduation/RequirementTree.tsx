@@ -1,4 +1,3 @@
-import ChevronDown from "lucide-solid/icons/chevron-down";
 import Circle from "lucide-solid/icons/circle";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import { type Component, createMemo, For, Show } from "solid-js";
@@ -21,6 +20,7 @@ import type {
   SubcategoryStatus,
 } from "~/types";
 import { cn } from "~/lib/utils";
+import { ConditionPopover } from "./ConditionPopover";
 import { CourseRow } from "./CourseRow";
 import { CreditLine } from "./CreditLine";
 
@@ -104,6 +104,25 @@ interface SubcategoryPanelProps {
 
 const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
   const isRequired = () => props.subcategory.subcategoryType === "required";
+  const label = () => getSubcategoryLabel(props.subcategory.subcategoryType);
+  const conditions = createMemo(() =>
+    props.subcategory.groupStatuses.map((status) => {
+      const definition = props.definition;
+      const index = definition?.groups.findIndex((group) => group.id === status.groupId);
+      return definition && index !== undefined && index >= 0
+        ? getGroupCondition(definition, index)
+        : { label: "条件情報なし", rows: [] };
+    }),
+  );
+  const unnamedSections = createMemo(() =>
+    conditions()
+      .filter((condition) => !condition.label && condition.rows.length > 0)
+      .map((condition) => condition.rows),
+  );
+  const unnamedLabel = () =>
+    conditions().some((condition) => condition.label)
+      ? `${label()}（見出しのない科目群）`
+      : label();
 
   return (
     <div class="border border-border rounded-xl p-3 space-y-4">
@@ -112,8 +131,13 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
           <StatusIcon isSatisfied={props.subcategory.isSatisfied} />
         </span>
         <CreditLine
-          label={getSubcategoryLabel(props.subcategory.subcategoryType)}
+          label={label()}
           credits={props.subcategory}
+          labelSuffix={
+            unnamedSections().length > 0 ? (
+              <ConditionPopover sections={unnamedSections()} label={unnamedLabel()} />
+            ) : undefined
+          }
         />
       </div>
 
@@ -135,10 +159,10 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
           }
         >
           <For each={props.subcategory.groupStatuses}>
-            {(groupStatus) => (
+            {(groupStatus, index) => (
               <ConditionBlock
                 groupStatus={groupStatus}
-                definition={props.definition}
+                condition={conditions()[index()]}
                 showGrades={props.showGrades}
               />
             )}
@@ -151,44 +175,27 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
 
 interface ConditionBlockProps {
   groupStatus: GroupStatus;
-  definition?: RequirementSubcategory;
+  condition: ReturnType<typeof getGroupCondition>;
   showGrades?: boolean;
 }
 
 const ConditionBlock: Component<ConditionBlockProps> = (props) => {
-  const condition = createMemo(() => {
-    const definition = props.definition;
-    const index = definition?.groups.findIndex((group) => group.id === props.groupStatus.groupId);
-    return definition && index !== undefined && index >= 0
-      ? getGroupCondition(definition, index)
-      : { label: "条件情報なし", rows: [] };
-  });
-
   return (
     <div class="space-y-2">
-      <Show when={condition().label}>
-        {(label) => <CreditLine label={label()} credits={props.groupStatus} />}
+      <Show when={props.condition.label}>
+        {(label) => (
+          <CreditLine
+            label={label()}
+            credits={props.groupStatus}
+            labelSuffix={
+              props.condition.rows.length > 0 ? (
+                <ConditionPopover sections={[props.condition.rows]} label={label()} />
+              ) : undefined
+            }
+          />
+        )}
       </Show>
-      <Show when={condition().rows.length > 0}>
-        <details class="group text-xs text-muted-foreground">
-          <summary class="flex w-fit cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">
-            <ChevronDown class="size-3 shrink-0 group-open:rotate-180" aria-hidden="true" />
-            <span class="group-open:hidden">算入条件を見る</span>
-            <span class="hidden group-open:inline">算入条件を閉じる</span>
-          </summary>
-          <dl class="mt-2 space-y-2 rounded-md bg-muted/30 p-3 text-foreground">
-            <For each={condition().rows}>
-              {(row) => (
-                <div class="min-w-0 space-y-1 sm:grid sm:grid-cols-condition sm:gap-2 sm:space-y-0">
-                  <dt class="font-medium wrap-anywhere">{row.label}</dt>
-                  <dd class="min-w-0 whitespace-pre-line wrap-anywhere">{row.value}</dd>
-                </div>
-              )}
-            </For>
-          </dl>
-        </details>
-      </Show>
-      <Show when={condition().label}>
+      <Show when={props.condition.label}>
         <Separator />
       </Show>
       <div class="space-y-1">
