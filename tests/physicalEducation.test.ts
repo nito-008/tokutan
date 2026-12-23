@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { loadAllBundledRequirements, createTestRecord } from "./helpers";
 import { catalog, master } from "./catalog";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
 import { getCourseIdsFromCategory } from "../src/lib/db/courseTypeMaster";
-import type { GraduationRequirements, UserCourseRecord } from "../src/types";
-const directory = "public/data/requirements";
+import type { UserCourseRecord } from "../src/types";
 
 test("工シス・応理の発展体育は春秋それぞれの科目番号を収録する", () => {
   const spring = getCourseIdsFromCategory(master[2026], "体育", "工シス、応理（春学期3年次）");
@@ -16,10 +15,7 @@ test("工シス・応理の発展体育は春秋それぞれの科目番号を�
   assert.ok(!fall.includes("2334303"));
 });
 
-for (const file of readdirSync(directory).filter((name) => name.endsWith(".json"))) {
-  const requirements: GraduationRequirements = JSON.parse(
-    readFileSync(`${directory}/${file}`, "utf8"),
-  );
+for (const { file, requirement: requirements } of loadAllBundledRequirements()) {
   const groups = requirements.categories.flatMap((category) =>
     category.subcategories.flatMap((sub) => sub.groups ?? []),
   );
@@ -47,18 +43,18 @@ for (const file of readdirSync(directory).filter((name) => name.endsWith(".json"
   });
 
   test(`${file} で発展体育バスケットボールの春・秋を体育に各0.5単位だけ計上する`, () => {
-    const records: UserCourseRecord[] = ["2334303", "2334313"].map((courseId, index) => ({
-      id: courseId,
-      courseId,
-      courseName: `発展体育バスケットボール(${index ? "秋" : "春"})`,
-      credits: 0.5,
-      semester: index ? "fall" : "spring",
-      year: 2026,
-      grade: "A",
-      category: "A",
-      isPassed: true,
-      isInProgress: false,
-    }));
+    const records: UserCourseRecord[] = ["2334303", "2334313"].map((courseId, index) =>
+      createTestRecord({
+        id: courseId,
+        courseId,
+        courseName: `発展体育バスケットボール(${index ? "秋" : "春"})`,
+        credits: 0.5,
+        semester: index ? "fall" : "spring",
+        year: 2026,
+        grade: "A",
+        category: "A",
+      }),
+    );
     const result = calculateRequirementStatus(requirements, records, catalog, master);
     const common = result.categoryStatuses.find((c) => c.categoryName === "基礎科目共通科目");
     const type = requirements.department === "工学システム学類" ? "required" : "elective";

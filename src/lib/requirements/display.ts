@@ -1,6 +1,12 @@
 import type { RequirementStatus } from "~/types";
 import { calculateRequirementStatus } from "../calculator/requirements";
-import { creditShortage, hasUnmetBreakdown, requirementShortage } from "./credits";
+import {
+  roundCredits,
+  meetsGraduationRequirements,
+  creditShortage,
+  hasUnmetBreakdown,
+  requirementShortage,
+} from "./credits";
 import type { RecommendationInput } from "./recommendations.worker";
 
 interface Assessment {
@@ -80,8 +86,7 @@ export function effectiveCredits(status: RequirementStatus) {
   }
   // 合計同士の引き算で失われる精度を超えて表示すると、余剰がない場合も微小な値が残る。
   const scale = Math.max(1, totalRequiredCredits, totalEarnedCredits + totalInProgressCredits);
-  const decimals = Math.max(0, Math.floor(-Math.log10(scale * Number.EPSILON)));
-  const round = (value: number) => Number(value.toFixed(decimals));
+  const round = (value: number) => roundCredits(value, scale);
   return {
     earnedCredits: round(earnedCredits),
     inProgressCredits: round(inProgressCredits),
@@ -97,11 +102,21 @@ export function effectiveCredits(status: RequirementStatus) {
  */
 export function graduationSummary(status: RequirementStatus) {
   const { remainingCredits } = graduationShortage(status, true);
-  const eligible = status.isGraduationEligible || !!status.isProvisionallyEligible;
+  const eligible = meetsGraduationRequirements(status);
   const projected =
     !eligible &&
     status.totalInProgressCredits > 0 &&
     remainingCredits === 0 &&
     !status.categoryStatuses.some(hasUnmetBreakdown);
-  return { remainingCredits, eligible, projected };
+  return {
+    remainingCredits: roundCredits(
+      remainingCredits,
+      Math.max(
+        status.totalRequiredCredits,
+        status.totalEarnedCredits + status.totalInProgressCredits,
+      ),
+    ),
+    eligible,
+    projected,
+  };
 }

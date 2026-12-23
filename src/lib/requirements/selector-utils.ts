@@ -43,8 +43,10 @@ export function getAvailableDepartments(
 }
 
 /**
- * 指定年度・学類で利用可能な専攻一覧を抽出
- * 専攻がない要件のみの場合は空配列を返す
+ * @param requirements 利用可能な卒業要件
+ * @param year 入学年度
+ * @param department 学類
+ * @returns 指定年度・学類の専攻を初出順に並べた選択肢
  */
 export function getAvailableMajors(
   requirements: GraduationRequirements[],
@@ -55,20 +57,20 @@ export function getAvailableMajors(
 
   const majors = filtered
     .map((r) => r.major)
-    .filter((major): major is string => major !== undefined && major !== null);
+    .filter((major): major is string => typeof major === "string" && major.trim().length > 0);
 
-  if (majors.length === 0) {
-    return [];
-  }
-
-  return majors.map((major) => ({
+  return [...new Set(majors)].map((major) => ({
     value: major,
     label: major,
   }));
 }
 
 /**
- * 年度・学類・専攻から要件を特定
+ * @param requirements 同梱要件の後にインポート要件を追加した一覧
+ * @param year 入学年度
+ * @param department 学類
+ * @param major 専攻。専攻なしの場合は null
+ * @returns 条件に一致する最後の要件。同じ条件では後から追加したインポート要件を優先する
  */
 export function findRequirement(
   requirements: GraduationRequirements[],
@@ -76,7 +78,7 @@ export function findRequirement(
   department: string,
   major: string | null,
 ): GraduationRequirements | undefined {
-  return requirements.find((r) => {
+  return requirements.findLast((r) => {
     if (r.year !== year || r.department !== department) return false;
     if (major === null) {
       return r.major === undefined || r.major === null;

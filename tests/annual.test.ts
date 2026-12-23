@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { loadBundledRequirement, createTestRecord } from "./helpers";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
 import { candidatesFor, compileRule } from "../src/lib/calculator/rules";
 import { getCourseTypeMaster } from "../src/lib/db/courseTypeMaster";
 import { fetchKdb } from "../src/lib/db/kdb";
-import type { GraduationRequirements, UserCourseRecord } from "../src/types";
+import type { UserCourseRecord } from "../src/types";
 import { catalog, master } from "./catalog";
 
 /**
@@ -15,24 +15,19 @@ import { catalog, master } from "./catalog";
  * @returns 修得済みの1単位の履修記録
  */
 function passed(courseId: string, courseName: string, year: number): UserCourseRecord {
-  return {
+  return createTestRecord({
     id: [year, courseId, courseName].join("-"),
     courseId,
     courseName,
     year,
     credits: 1,
     grade: courseId ? "A" : "認",
-    semester: "full",
     category: "C",
-    isPassed: true,
-    isInProgress: false,
-  };
+  });
 }
 
 test("工シス知的・機能で2024年度の基礎中国語4科目を第2外国語の4単位に算入する", () => {
-  const definition: GraduationRequirements = JSON.parse(
-    readFileSync("public/data/requirements/2024-esys-ies.json", "utf8"),
-  );
+  const definition = loadBundledRequirement("2024-esys-ies.json");
   const records = [
     passed("34H1022", "基礎中国語AI", 2024),
     passed("34J1022", "基礎中国語BI", 2024),

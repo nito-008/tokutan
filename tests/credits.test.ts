@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { loadBundledRequirement, createTestRequirement } from "./helpers";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
 import {
   creditShortage,
@@ -9,9 +9,9 @@ import {
   hasUnmetBreakdown,
   requirementShortage,
 } from "../src/lib/requirements/credits";
-import { effectiveCredits } from "../src/lib/requirements/display";
-import type { GraduationRequirements, RequirementStatus, UserCourseRecord } from "../src/types";
-import { catalog, master } from "./catalog";
+import { effectiveCredits, graduationSummary } from "../src/lib/requirements/display";
+import type { RequirementStatus } from "../src/types";
+import { catalog, createCatalogRecord, master } from "./catalog";
 
 test("必要単位または修得単位が0なら達成率は0%になる", () => {
   assert.equal(formatCreditPercentage(1, 0), "0%");
@@ -25,7 +25,6 @@ test("未達の割合は100%に丸めず、100%を超えた割合も表示する
 });
 
 test("必修・選択・自由の合計上限は、全区分の上限が定まり下限を超える場合だけ設定する", () => {
-  const date = "2026-01-01T00:00:00.000Z";
   const cases = [
     { electiveMax: 3, freeMax: 2, expectedMax: 7 },
     { electiveMax: undefined, freeMax: 2, expectedMax: undefined },
@@ -33,42 +32,28 @@ test("必修・選択・自由の合計上限は、全区分の上限が定ま�
     { electiveMax: 1, freeMax: 0, expectedMax: undefined },
   ];
   for (const { electiveMax, freeMax, expectedMax } of cases) {
-    const requirements: GraduationRequirements = {
-      id: "requ_example",
-      year: 2024,
-      department: "学類",
-      totalCredits: 3,
-      version: "1.0.0",
-      createdAt: date,
-      updatedAt: date,
-      categories: [
-        {
-          id: "ctgy_example",
-          name: "専門科目",
-          subcategories: [
-            {
-              id: "sbct_core",
-              type: "required",
-              groups: [{ id: "grup_core", requiredCredits: 2 }],
-            },
-            {
-              id: "sbct_elective",
-              type: "elective",
-              minCredits: 1,
-              maxCredits: electiveMax,
-              groups: [{ id: "grup_elective", minCredits: 1, maxCredits: 3 }],
-            },
-            {
-              id: "sbct_free",
-              type: "free",
-              minCredits: 0,
-              maxCredits: freeMax,
-              groups: [{ id: "grup_free", maxCredits: 2 }],
-            },
-          ],
-        },
-      ],
-    };
+    const requirements = createTestRequirement(
+      3,
+      {
+        id: "sbct_core",
+        type: "required",
+        groups: [{ id: "grup_core", requiredCredits: 2 }],
+      },
+      {
+        id: "sbct_elective",
+        type: "elective",
+        minCredits: 1,
+        maxCredits: electiveMax,
+        groups: [{ id: "grup_elective", minCredits: 1, maxCredits: 3 }],
+      },
+      {
+        id: "sbct_free",
+        type: "free",
+        minCredits: 0,
+        maxCredits: freeMax,
+        groups: [{ id: "grup_free", maxCredits: 2 }],
+      },
+    );
     const [status] = calculateRequirementStatus(requirements, [], {}, {}).categoryStatuses;
     assert.equal(status.requiredCredits, 3);
     assert.equal(status.maxCredits, expectedMax);
@@ -76,25 +61,10 @@ test("必修・選択・自由の合計上限は、全区分の上限が定ま�
 });
 
 test("履修中の単位は必修計と選択計に配分され、修得済み単位には含まれない", () => {
-  const requirements: GraduationRequirements = JSON.parse(
-    readFileSync("public/data/requirements/2024-esys-ies.json", "utf8"),
+  const requirements = loadBundledRequirement("2024-esys-ies.json");
+  const records = ["FG29213", "FG21261", "2211273"].map((id) =>
+    createCatalogRecord(2026, id, "履修中", "C"),
   );
-  const records = ["FG29213", "FG21261", "2211273"].map((id): UserCourseRecord => {
-    const course = catalog[2026].find((course) => course.id === id);
-    assert.ok(course);
-    return {
-      id,
-      courseId: id,
-      courseName: course.name,
-      credits: course.credits,
-      year: 2026,
-      category: "C",
-      semester: "full",
-      grade: "履修中",
-      isPassed: false,
-      isInProgress: true,
-    };
-  });
   const totals = creditTotals(calculateRequirementStatus(requirements, records, catalog, master));
   assert.deepEqual(
     totals.map((total) => total.inProgressCredits),
@@ -223,4 +193,26 @@ test("数値上は足りていても、指定科目や下位要件に不足が�
   assert.equal(requirementShortage(named), 0);
   assert.equal(requirementShortage(named, false), pending.credits);
   assert.equal(hasUnmetBreakdown({ ...group, inProgressCredits: 0 }), false);
+});
+
+test("合計の端数表示は有効単位と一致し、旧要件の選択下限は負にならない", () => {
+  const status = calculateRequirementStatus(
+    createTestRequirement(0, {
+      type: "required",
+      id: "s",
+      groups: [{ id: "g", requiredCredits: 1 }],
+    }),
+    [],
+    {},
+    {},
+  );
+  assert.equal(creditTotals(status)[1].requiredCredits, 0);
+  const partial = {
+    ...status,
+    categoryStatuses: [],
+    totalRequiredCredits: 125,
+    totalEarnedCredits: 124.2 + 0.1,
+  };
+  assert.equal(graduationSummary(partial).remainingCredits, 0.7);
+  assert.equal(effectiveCredits(partial).remainingCredits, 0.7);
 });

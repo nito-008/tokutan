@@ -2,12 +2,16 @@ import type {
   Course,
   CourseCatalog,
   GraduationRequirements,
-  RequirementGroup,
   RequirementStatus,
   UserCourseRecord,
 } from "~/types";
-import { calculateRequirementStatus } from "../calculator/requirements";
-import { type Candidate, compileRule, normalizeName } from "../calculator/rules";
+import {
+  creditShortageAmount as missing,
+  meetsGraduationRequirements,
+  isCreditSatisfied,
+} from "./credits";
+import { createRequirementCalculator } from "../calculator/requirements";
+import { type Candidate, normalizeName } from "../calculator/rules";
 import type { CourseTypeMaster } from "../db/courseTypeMaster";
 import { getGroupLabel } from "./condition";
 import { getPhysicalEducationLabel } from "./label";
@@ -19,46 +23,40 @@ interface Recommendation {
   courses: Course[];
 }
 
-interface Shortage extends Omit<Recommendation, "courses"> {
-  matches: (course: Candidate) => boolean;
+type Shortage = Omit<Recommendation, "courses"> & {
+  allowSameName?: boolean;
   improves: (status: RequirementStatus) => boolean;
-  electiveSlots?: ElectiveSlot[];
-}
+} & ({ electiveSlots: ElectiveSlot[] } | { matches: (course: Candidate) => boolean });
 
 interface ElectiveSlot {
-  matches: Shortage["matches"];
-  availableCredits: number;
+  matches: (course: Candidate) => boolean;
+  fits: (credits: number) => boolean;
   hasMinimum: boolean;
 }
 
-type Choice = [Course, Candidate];
-
-const missing = (earned: number, required: number) => {
-  const gap = required - earned;
-  return gap > required * Number.EPSILON ? gap : 0;
+type Choice = {
+  course: Course;
+  record: Candidate;
+  name: string;
+  local: boolean;
+  namedRequired: boolean;
+  takenSameName: boolean;
 };
+type Calculator = ReturnType<typeof createRequirementCalculator>;
 
 const maxCandidatesPerShortage = 16;
 const maxCoursesPerShortage = 3;
 
-/** @returns 選択科目または必修の選択肢として算入できる科目の照合条件 */
-function groupMatcher(group: RequirementGroup, required: boolean, master: CourseTypeMaster) {
-  const exclude = compileRule(group.excludeRules, master, "exclude").matches;
-  const includes = required
-    ? [group.includeRules, ...(group.alternativeRules ?? [])]
-        .filter((rule) => rule?.categories?.length || rule?.prefixes?.length)
-        .map((rule) => ({ ...rule, courseNames: [] }))
-    : [group.includeRules];
-  const matches = includes.map((rule) => compileRule(rule, master, "include").matches);
-  return (course: Candidate) =>
-    course.credits > 0 && !exclude(course) && matches.some((match) => match(course));
-}
-
-/** @returns 子の不足を埋めた後も単位不足が残る場合は、その差分 */
+/**
+ * @param requirements 卒業要件
+ * @param baseline 履修中を修得とした判定
+ * @param calculator 基準判定と共有する照合条件
+ * @returns 子の不足を埋めた後も単位不足が残る場合は、その差分
+ */
 function collectShortages(
   requirements: GraduationRequirements,
   baseline: RequirementStatus,
-  master: CourseTypeMaster,
+  calculator: Calculator,
 ): Shortage[] {
   const required: Shortage[] = [];
   const groups: Shortage[] = [];
@@ -75,14 +73,18 @@ function collectShortages(
       for (const [groupIndex, group] of sub.groups.entries()) {
         const readGroup = (status: RequirementStatus) => readSub(status).groupStatuses[groupIndex];
         const result = readGroup(baseline);
-        const matches = groupMatcher(group, isRequired, master);
+        const { excluded, routes, named } = calculator.compiled.get(group)!;
+        const exclude = excluded.matches;
+        const matches = (course: Candidate) =>
+          course.credits > 0 &&
+          !exclude(course) &&
+          routes.some(({ included }) => included.matches(course));
         if (!isRequired) {
           const slot = {
             matches,
-            availableCredits: Math.min(
-              (before.maxCredits ?? Infinity) - before.earnedCredits,
-              (result.maxCredits ?? Infinity) - result.earnedCredits,
-            ),
+            fits: (credits: number) =>
+              isCreditSatisfied(before.maxCredits ?? Infinity, before.earnedCredits + credits) &&
+              isCreditSatisfied(result.maxCredits ?? Infinity, result.earnedCredits + credits),
             hasMinimum: result.requiredCredits > 0,
           };
           columnSlots.push(slot);
@@ -90,30 +92,22 @@ function collectShortages(
         }
         if (result.isSatisfied) continue;
 
-        const names = (group.includeRules?.courseNames ?? [])
-          .map((raw, index) => ({
-            alternatives: raw.split(",").map(normalizeName).filter(Boolean),
-            expectedCredits: group.courseCredits?.[index],
-          }))
-          .filter(({ alternatives }) => alternatives.length > 0);
         let namedShortage = 0;
         if (isRequired) {
-          const exclude = compileRule(group.excludeRules, master, "exclude").matches;
-          for (const [courseIndex, { alternatives, expectedCredits }] of names.entries()) {
+          for (const [
+            courseIndex,
+            { alternatives, expectedCredits, matchesId },
+          ] of named.entries()) {
             const course = result.matchedCourses[courseIndex];
             if (course.isPassed) continue;
             namedShortage += course.credits;
-            const match = compileRule(
-              { courseNames: alternatives, allowedPrefixes: group.includeRules?.allowedPrefixes },
-              master,
-              "include",
-            ).matches;
             required.push({
+              allowSameName: true,
               label: alternatives.join("／"),
               missingCredits: course.credits,
               matches: (candidate) =>
                 (expectedCredits === undefined || candidate.credits === expectedCredits) &&
-                match(candidate) &&
+                matchesId(candidate, candidate.courseId) &&
                 !exclude(candidate),
               improves: (status) => readGroup(status).matchedCourses[courseIndex].isPassed,
             });
@@ -148,7 +142,6 @@ function collectShortages(
         columns.push({
           label,
           missingCredits,
-          matches: (course) => columnSlots.some((slot) => slot.matches(course)),
           electiveSlots: columnSlots,
           improves: (status) => remaining(status) < missingCredits,
         });
@@ -161,7 +154,6 @@ function collectShortages(
     columns.push({
       label: "卒業に必要な合計単位",
       missingCredits,
-      matches: (course) => electiveSlots.some((slot) => slot.matches(course)),
       electiveSlots,
       improves: (status) => status.totalEarnedCredits > baseline.totalEarnedCredits,
     });
@@ -169,36 +161,40 @@ function collectShortages(
   return [...required, ...groups, ...columns];
 }
 
-/** @returns 科目の再割り当てで総単位・各下限・指定必修が悪化していないか */
+/**
+ * @param baseline 基準判定
+ * @param next 推薦候補を追加した判定
+ * @param requirements 卒業要件
+ * @param compiled 科目群の照合条件
+ * @returns 科目の再割り当てで総単位・各下限・指定必修が悪化していないか */
 function preservesRequirements(
   baseline: RequirementStatus,
   next: RequirementStatus,
   requirements: GraduationRequirements,
+  compiled: Calculator["compiled"],
 ) {
   if (missing(next.totalEarnedCredits, baseline.totalEarnedCredits)) return false;
   return baseline.categoryStatuses.every((category, i) =>
     category.subcategoryStatuses.every((sub, j) => {
       const nextSub = next.categoryStatuses[i].subcategoryStatuses[j];
       if (
-        missing(nextSub.earnedCredits, sub.requiredCredits) >
-        missing(sub.earnedCredits, sub.requiredCredits)
+        !isCreditSatisfied(nextSub.earnedCredits, Math.min(sub.earnedCredits, sub.requiredCredits))
       )
         return false;
       return sub.groupStatuses.every((group, k) => {
         const nextGroup = nextSub.groupStatuses[k];
         if (group.isSatisfied && !nextGroup.isSatisfied) return false;
         if (
-          missing(nextGroup.earnedCredits, group.requiredCredits) >
-          missing(group.earnedCredits, group.requiredCredits)
+          !isCreditSatisfied(
+            nextGroup.earnedCredits,
+            Math.min(group.earnedCredits, group.requiredCredits),
+          )
         )
           return false;
         if (sub.subcategoryType !== "required") return true;
 
         const groupDefinition = requirements.categories[i].subcategories[j].groups[k];
-        const names = groupDefinition.includeRules?.courseNames ?? [];
-        const namedCount = names.filter((raw) =>
-          raw.split(",").some((name) => normalizeName(name)),
-        ).length;
+        const namedCount = compiled.get(groupDefinition)!.named.length;
         return group.matchedCourses
           .slice(0, namedCount)
           .every((course, index) => !course.isPassed || nextGroup.matchedCourses[index].isPassed);
@@ -207,101 +203,61 @@ function preservesRequirements(
   );
 }
 
-/** @returns 要件に記載された必修の科目名と科目番号 */
-function requiredCourseKeys(requirements: GraduationRequirements) {
-  return new Set(
-    requirements.categories
-      .flatMap((category) => category.subcategories)
-      .filter((sub) => sub.type === "required")
-      .flatMap((sub) => sub.groups.flatMap((group) => group.includeRules?.courseNames ?? []))
-      .flatMap((name) => name.split(",").map(normalizeName).filter(Boolean)),
-  );
-}
-
-/** @returns 再判定時に参照する、必修の指定科目と認定科目の照合に必要なKdB項目 */
-function lookupCatalog(
-  names: Set<string>,
-  records: UserCourseRecord[],
-  catalog: CourseCatalog,
-  latest: number,
-): CourseCatalog {
-  const recognizedByYear = new Map<number, Set<string>>();
-  for (const record of records) {
-    if (record.courseId || record.grade !== "認") continue;
-    const recognized = recognizedByYear.get(record.year) ?? new Set<string>();
-    recognized.add(normalizeName(record.courseName));
-    recognizedByYear.set(record.year, recognized);
-  }
-  return Object.fromEntries(
-    Object.entries(catalog).map(([year, courses]) => {
-      const recognized = recognizedByYear.get(Number(year));
-      const filter = (course: Course) => {
-        const name = normalizeName(course.name);
-        return (
-          recognized?.has(name) ||
-          (Number(year) === latest && (names.has(name) || names.has(course.id)))
-        );
-      };
-      return [year, Number(year) === latest || recognized ? courses.filter(filter) : []];
-    }),
-  );
-}
-
-/** @returns 不足を埋める候補を、算入枠と同名科目の偏りを見て再判定する順 */
-function orderChoices(
-  shortage: Shortage,
-  candidates: Choice[],
-  prefixes: string[],
-  requiredKeys: Set<string>,
-) {
-  const eligible = candidates.filter(([, record]) => shortage.matches(record));
+/**
+ * @param shortage 不足している条件
+ * @param candidates 未履修の候補
+ * @returns 算入枠と同名科目の偏りを考慮した再判定順
+ */
+function orderChoices(shortage: Shortage, candidates: Choice[]) {
+  let eligible: Choice[];
   const needed = shortage.missingCredits;
-  const slots = shortage.electiveSlots;
-  const compareCredits = ([a]: Choice, [b]: Choice) =>
+
+  const compareCredits = ({ course: a }: Choice, { course: b }: Choice) =>
     Number(a.credits < needed) - Number(b.credits < needed) ||
     Math.abs(a.credits - needed) - Math.abs(b.credits - needed);
 
-  if (!slots) {
-    eligible.sort(compareCredits);
+  if ("matches" in shortage) {
+    eligible = candidates
+      .filter((c) => (shortage.allowSameName || !c.takenSameName) && shortage.matches(c.record))
+      .sort(compareCredits);
   } else {
-    const choices = eligible.map((choice) => {
-      const [course, record] = choice;
-      const name = normalizeName(course.name);
-      const open = slots.filter(
-        (slot) => course.credits <= slot.availableCredits && slot.matches(record),
-      );
-      return {
-        choice,
-        name,
-        open: open.length > 0,
-        scoped: open.some((slot) => slot.hasMinimum),
-        local: prefixes.some((prefix) => course.id.startsWith(prefix)),
-        namedRequired: requiredKeys.has(name) || requiredKeys.has(course.id),
-      };
-    });
-    const creditSizes = (preferredOnly: boolean) =>
-      [
-        ...new Map(
-          choices
-            .filter(
-              (course) => course.open && !course.namedRequired && (!preferredOnly || course.local),
-            )
-            .map((course) => [course.name, course.choice[0].credits]),
-        ).values(),
-      ].sort((a, b) => a - b);
-    const preferredSizes = creditSizes(true);
-    const sizes = preferredSizes.length ? preferredSizes : creditSizes(false);
+    const choices: (Choice & { open: boolean; scoped: boolean })[] = [];
+    const localSizes = new Map<string, number>();
+    const allSizes = new Map<string, number>();
+    for (const choice of candidates) {
+      if (choice.takenSameName) continue;
+      let matched = false,
+        open = false,
+        scoped = false;
+      for (const slot of shortage.electiveSlots) {
+        if (!slot.matches(choice.record)) continue;
+        matched = true;
+        if (!slot.fits(choice.course.credits)) continue;
+        open = true;
+        if (slot.hasMinimum) {
+          scoped = true;
+          break;
+        }
+      }
+      if (!matched) continue;
+      choices.push({ ...choice, open, scoped });
+      if (open && !choice.namedRequired) {
+        allSizes.set(choice.name, choice.course.credits);
+        if (choice.local) localSizes.set(choice.name, choice.course.credits);
+      }
+    }
+    const sizes = [...(localSizes.size ? localSizes : allSizes).values()].sort((a, b) => a - b);
     const usualCredits = sizes.length ? sizes[Math.floor((sizes.length - 1) * 0.75)] : Infinity;
     choices.sort(
       (a, b) =>
         Number(b.open) - Number(a.open) ||
         Number(a.namedRequired) - Number(b.namedRequired) ||
-        Number(a.choice[0].credits > usualCredits) - Number(b.choice[0].credits > usualCredits) ||
+        Number(a.course.credits > usualCredits) - Number(b.course.credits > usualCredits) ||
         Number(b.local) - Number(a.local) ||
         Number(b.scoped) - Number(a.scoped) ||
-        compareCredits(a.choice, b.choice),
+        compareCredits(a, b),
     );
-    eligible.splice(0, eligible.length, ...choices.map((course) => course.choice));
+    eligible = choices;
   }
 
   const seen = new Set<string>();
@@ -309,8 +265,7 @@ function orderChoices(
   const repeat: Choice[] = [];
   // 同じ科目の別クラスで再判定の枠を使い切ると、異なる科目を見落とす。
   for (const choice of eligible) {
-    const [course] = choice;
-    const key = normalizeName(course.name);
+    const key = choice.name;
     (seen.has(key) ? repeat : first).push(choice);
     seen.add(key);
   }
@@ -333,28 +288,32 @@ export function recommendCourses(
   const projected = records.map((course) =>
     course.isInProgress ? { ...course, isPassed: true, isInProgress: false } : course,
   );
-  const year = Math.max(...Object.keys(catalog).map(Number));
-  const requiredKeys = requiredCourseKeys(requirements);
-  const lookups = lookupCatalog(requiredKeys, projected, catalog, year);
-  const evaluate = (input: UserCourseRecord[]) =>
-    calculateRequirementStatus(requirements, input, lookups, master);
+  const calculator = createRequirementCalculator(requirements, catalog, master);
+  const { year, evaluate, compiled, cache, preferred } = calculator;
   const baseline = evaluate(projected);
-  if (baseline.isGraduationEligible || baseline.isProvisionallyEligible) return [];
-
-  const enrolled = projected.filter((course) => course.isPassed || course.grade === "認");
+  if (meetsGraduationRequirements(baseline)) return [];
+  const requiredKeys = new Set(
+    [...compiled.values()].flatMap(({ named }) => named.flatMap((n) => n.alternatives)),
+  );
+  const enrolled = projected.filter((course) => course.isPassed);
   const enrolledIds = new Set(enrolled.map((course) => course.courseId));
-  const enrolledNames = new Set(enrolled.map((course) => normalizeName(course.courseName)));
+  const enrolledNames = new Set(enrolled.map((course) => normalizeName(course.courseName, cache)));
   const recordIds = new Set(records.map((course) => course.id));
-  const candidates = (catalog[year] ?? [])
-    .filter(
-      (course) => !enrolledIds.has(course.id) && !enrolledNames.has(normalizeName(course.name)),
-    )
-    .map((course): Choice => {
+  const candidates: Choice[] = [];
+  if (year !== undefined)
+    for (const course of catalog[year]) {
+      if (enrolledIds.has(course.id)) continue;
+      const name = normalizeName(course.name, cache);
+
       let id = `recommendation:${course.id}`;
       while (recordIds.has(id)) id += ":";
-      return [
+      candidates.push({
         course,
-        {
+        name,
+        takenSameName: enrolledNames.has(name),
+        local: preferred.some((prefix) => course.id.startsWith(prefix)),
+        namedRequired: requiredKeys.has(name) || requiredKeys.has(course.id),
+        record: {
           id,
           year,
           courseId: course.id,
@@ -366,22 +325,20 @@ export function recommendCourses(
           isPassed: true,
           isInProgress: false,
         },
-      ];
-    });
-
+      });
+    }
   const simulations = new Map<string, RequirementStatus | null>();
   const results: Recommendation[] = [];
-  for (const shortage of collectShortages(requirements, baseline, master)) {
+  for (const shortage of collectShortages(requirements, baseline, calculator)) {
     const courses: Course[] = [];
     const names = new Set<string>();
     const needed = shortage.missingCredits;
-    const eligible = orderChoices(shortage, candidates, requirements.prefixes ?? [], requiredKeys);
-    for (const [course, record] of eligible.slice(0, maxCandidatesPerShortage)) {
-      const name = normalizeName(course.name);
+    const eligible = orderChoices(shortage, candidates);
+    for (const { course, record, name } of eligible.slice(0, maxCandidatesPerShortage)) {
       if (names.has(name)) continue;
       if (!simulations.has(record.id)) {
         const next = evaluate([...projected, record]);
-        const valid = preservesRequirements(baseline, next, requirements);
+        const valid = preservesRequirements(baseline, next, requirements, compiled);
         simulations.set(record.id, valid ? next : null);
       }
       const next = simulations.get(record.id);

@@ -1,6 +1,7 @@
 import {
   isInProgress,
   isPassed,
+  type Course,
   type CourseCatalog,
   type Grade,
   type UserCourseRecord,
@@ -72,6 +73,19 @@ export const examples: Record<Major, string[]> = {
   ],
 };
 
+const courseIndexes = new WeakMap<Course[], Map<string, Course>>();
+
+/** @param courses 同じ年度の科目
+ * @returns 科目番号から科目を引く共有索引 */
+function indexCourses(courses: Course[]) {
+  let index = courseIndexes.get(courses);
+  if (!index) {
+    index = new Map(courses.map((course) => [course.id, course]));
+    courseIndexes.set(courses, index);
+  }
+  return index;
+}
+
 /**
  * @param catalog 開講年度別の公式KdB
  * @param major 2024年度入学の主専攻
@@ -86,7 +100,7 @@ export function scenarioRecords(
   if (scenario === "empty") return [];
 
   const isCoins = major.startsWith("coins");
-  const byId = new Map(catalog[2026]?.map((course) => [course.id, course]));
+  const byId = indexCourses(catalog[2026] ?? []);
   const ids = examples[major].join(" ").split(" ");
   const missingRequired = isCoins ? "GB19061" : "FG18101";
   const extraCourse = "1401011";

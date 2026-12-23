@@ -1,40 +1,23 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { loadBundledRequirement } from "./helpers";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
 import { creditShortage, creditTotals, hasUnmetBreakdown } from "../src/lib/requirements/credits";
 import { recommendCourses } from "../src/lib/requirements/recommendations";
 import { examples } from "../src/stories/enrollments";
-import type { GraduationRequirements, UserCourseRecord } from "../src/types";
-import { catalog, master } from "./catalog";
-
-const byId = new Map(catalog[2026].map((course) => [course.id, course]));
+import type { UserCourseRecord } from "../src/types";
+import { catalog, createCatalogRecord, master } from "./catalog";
 
 /**
  * @param courseId 公式KdBの科目番号
  * @returns 当該科目を修得したときの履修記録
  */
 function passed(courseId: string): UserCourseRecord {
-  const course = byId.get(courseId);
-  assert.ok(course, `KdBで履修例の科目を確認してください: ${courseId}`);
-  return {
-    id: courseId,
-    courseId,
-    courseName: course.name,
-    credits: course.credits,
-    year: 2026,
-    semester: "full",
-    grade: "A",
-    category: "A",
-    isPassed: true,
-    isInProgress: false,
-  };
+  return createCatalogRecord(2026, courseId);
 }
 
 for (const [major, blocks] of Object.entries(examples)) {
-  const requirements: GraduationRequirements = JSON.parse(
-    readFileSync(`public/data/requirements/2024-${major}.json`, "utf8"),
-  );
+  const requirements = loadBundledRequirement(`2024-${major}.json`);
   const ids = blocks.join(" ").split(" ");
   const isCoins = major.startsWith("coins");
   const evaluate = (input: string[]) =>
@@ -54,12 +37,7 @@ for (const [major, blocks] of Object.entries(examples)) {
       ];
 
   test(`${major} の区分ごとの必要単位数と上限は履修状況によらない`, () => {
-    const pending = ids.map((id): UserCourseRecord => ({
-      ...passed(id),
-      grade: "履修中",
-      isPassed: false,
-      isInProgress: true,
-    }));
+    const pending = ids.map((id) => createCatalogRecord(2026, id, "履修中"));
     for (const result of [
       evaluate([]),
       evaluate(ids),
@@ -218,7 +196,12 @@ for (const [major, blocks] of Object.entries(examples)) {
     test(`${major} の専門英語Bは別の主専攻の同名科目で代替できない`, () => {
       const [correct, wrong] =
         major === "esys-ies" ? ["FG20222", "FG40222"] : ["FG40222", "FG20222"];
-      const result = evaluate(ids.map((id) => (id === correct ? wrong : id)));
+      const swapped = ids.map((id) => (id === correct ? wrong : id));
+      const result = evaluate(swapped);
+      const suggestions = recommendCourses(requirements, swapped.map(passed), catalog, master);
+      assert.ok(
+        suggestions.some((section) => section.courses.some((course) => course.id === correct)),
+      );
       assert.equal(result.categoryStatuses[0].subcategoryStatuses[0].isSatisfied, false);
       assert.equal(result.isGraduationEligible, false);
     });

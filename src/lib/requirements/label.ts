@@ -1,5 +1,12 @@
 import type { GraduationRequirements, IncludeRules, RequirementGroup } from "~/types";
 
+import {
+  groupRoutes,
+  ruleCategories,
+  normalizeName,
+  normalizedPrefixes,
+} from "../calculator/rules";
+
 const formatProgramLabel = (department: string, major?: string) => {
   if (!major) {
     return department;
@@ -13,11 +20,13 @@ export const getRequirementLabel = (requirements: GraduationRequirements | null 
   return `${requirements.year}年入学 ${programLabel}`;
 };
 
-/** @returns 条件が体育を含む場合の表示名。学期・年次が読み取れれば、学類の列挙を省く */
+/**
+ * @param group 表示対象の科目群
+ * @returns 条件が体育を含む場合の表示名。学期・年次が読み取れれば、学類の列挙を省く */
 export function getPhysicalEducationLabel(group: RequirementGroup): string | undefined {
-  const primary = group.includeRules;
-  if (!primary?.categories?.some((category) => category.majorCategory === "体育")) return undefined;
-  const routes = [primary, ...(group.alternativeRules ?? [])];
+  if (!ruleCategories(group.includeRules).some((category) => category.majorCategory === "体育"))
+    return undefined;
+  const routes = groupRoutes(group);
   const terms = routes.map(physicalEducationTerms);
   const parsed = terms.flat();
   const years = new Set(parsed.map((term) => term?.year));
@@ -41,14 +50,15 @@ export function getPhysicalEducationLabel(group: RequirementGroup): string | und
 
 /** @returns 学類名を取り除いても履修条件を伝えられる体育の区分 */
 function physicalEducationTerms(rule: IncludeRules) {
+  const categories = ruleCategories(rule);
   if (
-    !rule.categories?.length ||
-    rule.courseNames?.length ||
-    rule.prefixes?.length ||
-    rule.allowedPrefixes?.length
+    !categories.length ||
+    rule.courseNames?.some((name) => normalizeName(name)) ||
+    normalizedPrefixes(rule.prefixes).length ||
+    normalizedPrefixes(rule.allowedPrefixes).length
   )
     return [undefined];
-  return rule.categories.map(({ majorCategory, middleCategory, minorCategory }) => {
+  return categories.map(({ majorCategory, middleCategory, minorCategory }) => {
     if (majorCategory !== "体育" || !middleCategory || minorCategory) return undefined;
     const semester = /[（(](春|秋)学期([0-9]+)年次[）)]$/.exec(middleCategory);
     if (semester) return { term: semester[1], year: semester[2] };
@@ -59,14 +69,17 @@ function physicalEducationTerms(rule: IncludeRules) {
 
 /** @returns 短縮できない体育の条件を、指定された区分と制限が分かる形にする */
 function formatPhysicalEducationRule(rule: IncludeRules): string {
+  const categories = ruleCategories(rule);
   const parts = [
-    ...(rule.prefixes ?? []).map((prefix) => `「${prefix}」で始まる科目`),
-    ...(rule.categories ?? []).map(
+    ...normalizedPrefixes(rule.prefixes).map((prefix) => `「${prefix}」で始まる科目`),
+    ...categories.map(
       (category) => category.minorCategory ?? category.middleCategory ?? category.majorCategory,
     ),
-    ...(rule.courseNames ?? []),
+    ...(rule.courseNames ?? []).map((name) => normalizeName(name)).filter(Boolean),
   ];
-  if (rule.allowedPrefixes?.length) parts.push(`対象科目番号 ${rule.allowedPrefixes.join("・")}`);
-  if (rule.maxCoursesPerCategory) parts.push(`各区分${rule.maxCoursesPerCategory}科目まで`);
+  const allowed = normalizedPrefixes(rule.allowedPrefixes);
+  if (allowed.length) parts.push(`対象科目番号 ${allowed.join("・")}`);
+  if (categories.length && rule.maxCoursesPerCategory)
+    parts.push(`各区分${rule.maxCoursesPerCategory}科目まで`);
   return parts.join("、");
 }

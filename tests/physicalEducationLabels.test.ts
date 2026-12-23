@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { loadBundledRequirement } from "./helpers";
 import { getPhysicalEducationLabel } from "../src/lib/requirements/label";
 import { recommendCourses } from "../src/lib/requirements/recommendations";
-import type { GraduationRequirements, RequirementGroup } from "../src/types";
+import type { RequirementGroup } from "../src/types";
 import { catalog, master } from "./catalog";
 
 for (const major of ["coins-software", "coins-isys", "coins-iim", "esys-ies", "esys-eme"]) {
   test(`${major} の体育の要件とおすすめを年次と学期で区別する`, () => {
-    const requirements: GraduationRequirements = JSON.parse(
-      readFileSync(`public/data/requirements/2024-${major}.json`, "utf8"),
-    );
+    const requirements = loadBundledRequirement(`2024-${major}.json`);
     const expected = ["1年次春学期体育", "1年次秋学期体育", "2年次春学期体育", "2年次秋学期体育"];
     if (major.startsWith("esys-")) expected.push("3年次体育（春・秋または集中）");
     const requiredGroups = requirements.categories

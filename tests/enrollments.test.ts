@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { createTestRecord, createCategorizedRequirement, loadBundledRequirement } from "./helpers";
 import { test } from "node:test";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
 import {
@@ -21,13 +21,10 @@ import {
   type Major,
   type Scenario,
 } from "../src/stories/enrollments";
-import type { GraduationRequirements, UserCourseRecord } from "../src/types";
 import { catalog, master } from "./catalog";
 
 for (const major of Object.keys(majorLabels) as Major[]) {
-  const requirements: GraduationRequirements = JSON.parse(
-    readFileSync(`public/data/requirements/2024-${major}.json`, "utf8"),
-  );
+  const requirements = loadBundledRequirement(`2024-${major}.json`);
 
   /** @returns Storybookに渡す架空データを本体の判定で集計した結果 */
   function evaluate(scenario: Scenario) {
@@ -147,9 +144,7 @@ for (const major of Object.keys(majorLabels) as Major[]) {
       projected: false,
     });
     const recordsWithPending = missingRequired.input.records.map((record, index) =>
-      index === 0
-        ? { ...record, grade: "履修中" as const, isPassed: false, isInProgress: true }
-        : record,
+      index === 0 ? createTestRecord({ ...record, grade: "履修中" }) : record,
     );
     const missingWithPending = calculateRequirementStatus(
       requirements,
@@ -243,9 +238,7 @@ for (const major of Object.keys(majorLabels) as Major[]) {
 }
 
 test("主専攻の切り替えで選択が上限に達しても、必修と選択の指定科目群の不足はそれぞれ残る", () => {
-  const requirements: GraduationRequirements = JSON.parse(
-    readFileSync("public/data/requirements/2024-esys-eme.json", "utf8"),
-  );
+  const requirements = loadBundledRequirement(`2024-esys-eme.json`);
   const records = scenarioRecords(catalog, "esys-ies", "complete");
   const status = calculateRequirementStatus(requirements, records, catalog, master);
   const [professional] = status.categoryStatuses;
@@ -262,9 +255,7 @@ test("主専攻の切り替えで選択が上限に達しても、必修と選�
 });
 
 test("履修中表示を切り替えても元の記録を保持し、非表示時だけ履修中を除いて再判定する", () => {
-  const requirements: GraduationRequirements = JSON.parse(
-    readFileSync("public/data/requirements/2024-esys-ies.json", "utf8"),
-  );
+  const requirements = loadBundledRequirement(`2024-esys-ies.json`);
   const records = scenarioRecords(catalog, "esys-ies", "inProgress");
   const originalRecords = structuredClone(records);
   const input = { requirements, records, catalog, master };
@@ -288,8 +279,8 @@ test("履修中表示を切り替えても元の記録を保持し、非表示�
 });
 
 test("指定必修と複数の科目群の不足を合計し、各区分の下限と重複させない", () => {
-  const records: UserCourseRecord[] = [
-    {
+  const records = [
+    createTestRecord({
       id: "failed",
       courseId: "A1",
       courseName: "指定科目A",
@@ -298,10 +289,8 @@ test("指定必修と複数の科目群の不足を合計し、各区分の下�
       semester: "full",
       grade: "D",
       category: "A",
-      isPassed: false,
-      isInProgress: false,
-    },
-    {
+    }),
+    createTestRecord({
       id: "passed",
       courseId: "A3",
       courseName: "選択必修科目",
@@ -310,62 +299,50 @@ test("指定必修と複数の科目群の不足を合計し、各区分の下�
       semester: "full",
       grade: "A",
       category: "A",
-      isPassed: true,
-      isInProgress: false,
-    },
+    }),
   ];
-  const date = "2026-01-01T00:00:00.000Z";
   for (const { minCredits, expected } of [
     { minCredits: 2, expected: 5 },
     { minCredits: 4, expected: 6 },
   ]) {
-    const requirements: GraduationRequirements = {
-      id: "requ_example",
-      department: "学類",
-      year: 2024,
-      totalCredits: 5,
-      version: "1.0.0",
-      createdAt: date,
-      updatedAt: date,
-      categories: [
-        {
-          id: "ctgy_required",
-          name: "必修区分",
-          subcategories: [
-            {
-              id: "sbct_required",
-              type: "required",
-              groups: [
-                {
-                  id: "grup_required",
-                  requiredCredits: 2,
-                  includeRules: {
-                    courseNames: ["指定科目A", "指定科目B"],
-                    prefixes: ["A"],
-                  },
-                  courseCredits: [1, 1],
+    const requirements = createCategorizedRequirement(5, [
+      {
+        id: "ctgy_required",
+        name: "必修区分",
+        subcategories: [
+          {
+            id: "sbct_required",
+            type: "required",
+            groups: [
+              {
+                id: "grup_required",
+                requiredCredits: 2,
+                includeRules: {
+                  courseNames: ["指定科目A", "指定科目B"],
+                  prefixes: ["A"],
                 },
-              ],
-            },
-          ],
-        },
-        {
-          id: "ctgy_elective",
-          name: "選択区分",
-          subcategories: [
-            {
-              id: "sbct_elective",
-              type: "elective",
-              minCredits,
-              groups: [
-                { id: "grup_b", minCredits: 2, includeRules: { prefixes: ["B"] } },
-                { id: "grup_c", minCredits: 1, includeRules: { prefixes: ["C"] } },
-              ],
-            },
-          ],
-        },
-      ],
-    };
+                courseCredits: [1, 1],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: "ctgy_elective",
+        name: "選択区分",
+        subcategories: [
+          {
+            id: "sbct_elective",
+            type: "elective",
+            minCredits,
+            groups: [
+              { id: "grup_b", minCredits: 2, includeRules: { prefixes: ["B"] } },
+              { id: "grup_c", minCredits: 1, includeRules: { prefixes: ["C"] } },
+            ],
+          },
+        ],
+      },
+    ]);
     const status = calculateRequirementStatus(requirements, records, {}, {});
     assert.equal(status.totalEarnedCredits, 2);
     const [required, elective] = status.categoryStatuses;
@@ -384,65 +361,55 @@ test("指定必修と複数の科目群の不足を合計し、各区分の下�
 });
 
 test("任意の必修が履修中でも、修得済みの有効単位は表示切替で変わらない", () => {
-  const date = "2026-01-01T00:00:00.000Z";
-  const requirements: GraduationRequirements = {
-    id: "requ_example",
-    department: "学類",
-    year: 2024,
-    totalCredits: 3,
-    version: "1.0.0",
-    createdAt: date,
-    updatedAt: date,
-    categories: [
-      {
-        id: "ctgy_required",
-        name: "必修区分",
-        subcategories: [
-          {
-            id: "sbct_required",
-            type: "required",
-            groups: [
-              {
-                id: "grup_required",
-                requiredCredits: 2,
-                includeRules: { courseNames: ["指定科目"], prefixes: ["A"] },
-                courseCredits: [1],
-              },
-            ],
-          },
-        ],
-      },
-      {
-        id: "ctgy_free",
-        name: "自由区分",
-        subcategories: [
-          {
-            id: "sbct_free",
-            type: "free",
-            minCredits: 0,
-            groups: [{ id: "grup_free", includeRules: { prefixes: ["B"] } }],
-          },
-        ],
-      },
-    ],
-  };
+  const requirements = createCategorizedRequirement(3, [
+    {
+      id: "ctgy_required",
+      name: "必修区分",
+      subcategories: [
+        {
+          id: "sbct_required",
+          type: "required",
+          groups: [
+            {
+              id: "grup_required",
+              requiredCredits: 2,
+              includeRules: { courseNames: ["指定科目"], prefixes: ["A"] },
+              courseCredits: [1],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "ctgy_free",
+      name: "自由区分",
+      subcategories: [
+        {
+          id: "sbct_free",
+          type: "free",
+          minCredits: 0,
+          groups: [{ id: "grup_free", includeRules: { prefixes: ["B"] } }],
+        },
+      ],
+    },
+  ]);
   const records = (
     [
       { id: "A1", name: "任意の必修科目", credits: 2, grade: "履修中" },
       { id: "B1", name: "自由科目", credits: 1, grade: "A" },
     ] as const
-  ).map(({ id, name, credits, grade }): UserCourseRecord => ({
-    id,
-    courseId: id,
-    courseName: name,
-    credits,
-    year: 2024,
-    semester: "full",
-    grade,
-    category: "A",
-    isPassed: grade === "A",
-    isInProgress: grade === "履修中",
-  }));
+  ).map(({ id, name, credits, grade }) =>
+    createTestRecord({
+      id,
+      courseId: id,
+      courseName: name,
+      credits,
+      year: 2024,
+      semester: "full",
+      grade,
+      category: "A",
+    }),
+  );
   const assessment = {
     input: { requirements, records, catalog: {}, master: {} },
     status: calculateRequirementStatus(requirements, records, {}, {}),
@@ -467,25 +434,23 @@ test("任意の必修が履修中でも、修得済みの有効単位は表示�
 });
 
 test("仮算入科目は必修・選択の各計と、その科目を含む見出しで一度ずつ集計する", () => {
-  const requirements: GraduationRequirements = JSON.parse(
-    readFileSync("public/data/requirements/2024-esys-ies.json", "utf8"),
-  );
+  const requirements = loadBundledRequirement(`2024-esys-ies.json`);
   const records = [
     ["専門英語B", 1],
     ["電気回路", 2],
   ] as const;
-  const courses = records.map(([courseName, credits]): UserCourseRecord => ({
-    id: courseName,
-    courseId: "",
-    courseName,
-    credits,
-    year: 2026,
-    semester: "full",
-    grade: "認",
-    category: "C",
-    isPassed: true,
-    isInProgress: false,
-  }));
+  const courses = records.map(([courseName, credits]) =>
+    createTestRecord({
+      id: courseName,
+      courseId: "",
+      courseName,
+      credits,
+      year: 2026,
+      semester: "full",
+      grade: "認",
+      category: "C",
+    }),
+  );
   const status = calculateRequirementStatus(requirements, courses, catalog, master);
   const categories = status.categoryStatuses;
   const subcategories = categories.flatMap((category) => category.subcategoryStatuses);

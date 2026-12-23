@@ -39,8 +39,40 @@ export function creditShortage({
   earnedCredits,
   inProgressCredits,
 }: Pick<Credits, "requiredCredits" | "earnedCredits" | "inProgressCredits">): number {
-  const remaining = requiredCredits - (earnedCredits + inProgressCredits);
-  return remaining > requiredCredits * Number.EPSILON ? remaining : 0;
+  return creditShortageAmount(earnedCredits + inProgressCredits, requiredCredits);
+}
+
+/**
+ * @param value 表示または組合せの識別に使う単位数
+ * @param scale 加減算に使った値の大きさ
+ * @returns 計算精度を超える端数を除いた単位数
+ */
+export function roundCredits(value: number, scale = Math.abs(value)) {
+  if (Number.isInteger(value)) return value;
+  const decimals = Math.max(0, Math.floor(-Math.log10(Math.max(1, scale) * Number.EPSILON)));
+  return Number(value.toFixed(decimals));
+}
+
+/**
+ * @param earned 算入単位数
+ * @param required 必要単位数
+ * @returns 加算時の丸め誤差を除いた不足単位数
+ */
+export function creditShortageAmount(earned: number, required: number): number {
+  const gap = required - earned;
+  return gap > Math.max(1, Math.abs(required), Math.abs(earned)) * Number.EPSILON * 64 ? gap : 0;
+}
+
+/**
+ * @param earned 算入単位数
+ * @param required 必要単位数（上限なしの探索目標は無限大）
+ * @returns 丸め誤差を考慮して必要単位に達したか
+ */
+export function isCreditSatisfied(earned: number, required: number): boolean {
+  return (
+    earned >= required ||
+    (Number.isFinite(required) && creditShortageAmount(earned, required) === 0)
+  );
 }
 
 /**
@@ -100,6 +132,14 @@ export function reviewCourses(credits: Credits): MatchedCourse[] {
 
 /**
  * @param status 卒業判定結果
+ * @returns 認定科目の仮算入を含めて卒業要件を満たすか
+ */
+export function meetsGraduationRequirements(status: RequirementStatus) {
+  return status.isGraduationEligible || !!status.isProvisionallyEligible;
+}
+
+/**
+ * @param status 卒業判定結果
  * @returns 必修計、選択計、合計の単位数と充足状況
  */
 export function creditTotals(status: RequirementStatus): CreditTotal[] {
@@ -120,7 +160,7 @@ export function creditTotals(status: RequirementStatus): CreditTotal[] {
     0,
   );
   // 選択区分ごとの下限を合計しても、卒業に必要な選択単位には届かない。
-  const electiveCredits = status.totalRequiredCredits - requiredCredits;
+  const electiveCredits = Math.max(0, status.totalRequiredCredits - requiredCredits);
   const earnedElective = status.totalEarnedCredits - earnedRequired;
   return [
     {
@@ -137,7 +177,7 @@ export function creditTotals(status: RequirementStatus): CreditTotal[] {
       inProgressCredits: status.totalInProgressCredits - pendingRequired,
       requiredCredits: electiveCredits,
       isSatisfied:
-        earnedElective >= electiveCredits &&
+        isCreditSatisfied(earnedElective, electiveCredits) &&
         elective.every((subcategory) => subcategory.isSatisfied),
       subcategoryStatuses: elective,
     },
@@ -146,7 +186,7 @@ export function creditTotals(status: RequirementStatus): CreditTotal[] {
       earnedCredits: status.totalEarnedCredits,
       inProgressCredits: status.totalInProgressCredits,
       requiredCredits: status.totalRequiredCredits,
-      isSatisfied: status.isGraduationEligible || !!status.isProvisionallyEligible,
+      isSatisfied: meetsGraduationRequirements(status),
       subcategoryStatuses: subcategories,
     },
   ];

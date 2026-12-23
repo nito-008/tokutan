@@ -1,39 +1,32 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { loadAllBundledRequirements, createTestRequirement, createTestRecord } from "./helpers";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
 import { candidatesFor } from "../src/lib/calculator/rules";
 import { parseTwinsCsv } from "../src/lib/parsers/twins-csv";
 import { initialRequirement } from "../src/lib/requirements/selector-utils";
 import { catalog, master } from "./catalog";
-import type {
-  GraduationRequirements,
-  RequirementSubcategory,
-  UserCourseRecord,
-} from "../src/types";
+import type { RequirementSubcategory, UserCourseRecord } from "../src/types";
 
-const directory = "public/data/requirements";
-const definitions: GraduationRequirements[] = readdirSync(directory)
-  .filter((f) => f.endsWith(".json"))
-  .map((f) => JSON.parse(readFileSync(`${directory}/${f}`, "utf8")));
+const definitions = loadAllBundledRequirements().map(({ requirement }) => requirement);
 const example = '"","","","English Presentation Skills II"," 1.0","-","-","認","C","2024",""';
 
-/** @returns 学籍番号と氏名を空にしたTWINSデータから生成した履修記録 */
+/** @param rows TWINSのデータ行
+ * @returns 学籍番号と氏名を空にしたTWINSデータから生成した履修記録 */
 function read(...rows: string[]): UserCourseRecord[] {
   return parseTwinsCsv(
     ["学籍番号,氏名,科目番号,科目名,単位数,春,秋,総合評価,区分,年度,種別", ...rows].join("\r\n"),
-  ).map((row, i) => ({
-    id: String(i),
-    courseId: row.courseId,
-    courseName: row.courseName,
-    grade: row.finalGrade,
-    credits: row.credits,
-    year: row.year,
-    semester: "full",
-    category: row.category,
-    isPassed: row.finalGrade === "認",
-    isInProgress: false,
-  }));
+  ).map((row, i) =>
+    createTestRecord({
+      id: String(i),
+      courseId: row.courseId,
+      courseName: row.courseName,
+      grade: row.finalGrade,
+      credits: row.credits,
+      year: row.year,
+      category: row.category,
+    }),
+  );
 }
 
 /**
@@ -43,35 +36,15 @@ function read(...rows: string[]): UserCourseRecord[] {
  * @returns 架空の科目番号なしの認定記録
  */
 function recognized(courseName: string, credits = 1, year = 2024): UserCourseRecord {
-  return {
+  return createTestRecord({
     id: `${year}-${courseName}-${credits}`,
     courseId: "",
     courseName,
     credits,
     year,
     grade: "認",
-    semester: "full",
     category: "C",
-    isPassed: true,
-    isInProgress: false,
-  };
-}
-
-/** @returns 合成した履修要件 */
-function definition(
-  totalCredits: number,
-  subcategory: RequirementSubcategory,
-): GraduationRequirements {
-  return {
-    id: "requ_example",
-    year: 2024,
-    department: "学類",
-    totalCredits,
-    categories: [{ id: "ctgy_example", name: "専門科目", subcategories: [subcategory] }],
-    version: "1.0.0",
-    createdAt: "2024-01-01T00:00:00.000Z",
-    updatedAt: "2024-01-01T00:00:00.000Z",
-  };
+  });
 }
 
 test("初回と選択先の廃止時は工シスの知的・機能、保存済みならその専攻を選ぶ", () => {
@@ -157,7 +130,7 @@ test("一つの候補番号で包含と除外を満たす場合だけ、認定�
           ? { id: "sbct_required", type, groups: [{ ...group, requiredCredits: 1 }] }
           : { id: "sbct_elective", type, minCredits: 1, groups: [group] };
       const status = calculateRequirementStatus(
-        definition(1, subcategory),
+        createTestRequirement(1, subcategory),
         [recognized("演習")],
         courses,
         {},
@@ -172,7 +145,7 @@ test("一つの候補番号で包含と除外を満たす場合だけ、認定�
 });
 
 test("科目名が要件に書かれていても同年度の同名・同単位候補がなければ認定を算入しない", () => {
-  const requirements = definition(1, {
+  const requirements = createTestRequirement(1, {
     id: "sbct_core",
     type: "required",
     groups: [
@@ -189,7 +162,7 @@ test("科目名が要件に書かれていても同年度の同名・同単位�
     2025: [{ id: "X1", name: "演習", credits: 1 }],
   };
   const record = recognized("演習");
-  const failed = { ...record, id: "failed", year: 2025, grade: "D" as const, isPassed: false };
+  const failed = createTestRecord({ ...record, id: "failed", year: 2025, grade: "D" });
   const status = calculateRequirementStatus(requirements, [record, failed], courses, {});
   assert.equal(status.totalEarnedCredits, 0);
   assert.equal(status.unmatchedCourses?.length, 2);
@@ -198,7 +171,7 @@ test("科目名が要件に書かれていても同年度の同名・同単位�
 });
 
 test("選択の上限では仮算入で確定済みの科目を押し出さず、番号付きの同名科目と重複算入しない", () => {
-  const requirements = definition(2, {
+  const requirements = createTestRequirement(2, {
     id: "sbct_elective",
     type: "elective",
     minCredits: 2,
@@ -226,7 +199,7 @@ test("選択の上限では仮算入で確定済みの科目を押し出さず�
 });
 
 test("選択で候補番号が複数区分に分かれる認定も、算入先の科目数上限を消費する", () => {
-  const requirements = definition(3, {
+  const requirements = createTestRequirement(3, {
     id: "sbct_elective",
     type: "elective",
     minCredits: 3,
@@ -271,13 +244,11 @@ test("選択で候補番号が複数区分に分かれる認定も、算入先�
   const confirmed = { ...recognized("確定"), courseId: "A3", grade: "A" as const };
   const sameCategory = { ...recognized("実習"), courseId: "A2", grade: "A" as const };
   assert.equal(evaluate([confirmed, sameCategory]).totalEarnedCredits, 1);
-  const pending: UserCourseRecord = {
+  const pending = createTestRecord({
     ...recognized("履修中"),
     courseId: "B4",
     grade: "履修中",
-    isPassed: false,
-    isInProgress: true,
-  };
+  });
   const full = evaluate([confirmed, ...recognition, pending]);
   assert.equal(full.totalEarnedCredits, 2);
   assert.equal(full.totalInProgressCredits, 0);
@@ -291,7 +262,7 @@ test("選択で候補番号が複数区分に分かれる認定も、算入先�
 });
 
 test("仮算入のために必修の別の履修方法を混ぜない", () => {
-  const requirements = definition(2, {
+  const requirements = createTestRequirement(2, {
     id: "sbct_core",
     type: "required",
     groups: [
@@ -396,7 +367,7 @@ test("認定行が増えても照合する年度の科目を繰り返し走査�
 });
 
 test("区分ごとに1科目の必修は、確定分を維持し残り単位に収まる認定だけ履修中より優先する", () => {
-  const requirements = definition(1, {
+  const requirements = createTestRequirement(1, {
     id: "sbct_core",
     type: "required",
     groups: [
@@ -417,13 +388,11 @@ test("区分ごとに1科目の必修は、確定分を維持し残り単位に�
     ],
   };
   const confirmed = { ...recognized("確定", 0.5), courseId: "B1", grade: "A" as const };
-  const pending: UserCourseRecord = {
+  const pending = createTestRecord({
     ...recognized("履修中", 0.5),
     courseId: "A1",
     grade: "履修中",
-    isPassed: false,
-    isInProgress: true,
-  };
+  });
   for (const [credits, fits] of [
     [1, false],
     [0.5, true],

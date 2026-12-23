@@ -1,14 +1,14 @@
+import { createHash } from "node:crypto";
+import { getRequirementLabel, getPhysicalEducationLabel } from "../src/lib/requirements/label";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { getGroupCondition } from "../src/lib/requirements/condition";
-import type { GraduationRequirements, RequirementGroup } from "../src/types";
+import { loadBundledRequirement } from "./helpers";
+import { getGroupCondition, getGroupLabel } from "../src/lib/requirements/condition";
+import type { RequirementGroup } from "../src/types";
 
 /** @param major 主専攻の識別子 @returns 科目群の定義と表示用の見出し・条件 */
 function loadGroups(major: string) {
-  const requirements: GraduationRequirements = JSON.parse(
-    readFileSync(`public/data/requirements/2024-${major}.json`, "utf8"),
-  );
+  const requirements = loadBundledRequirement(`2024-${major}.json`);
   return requirements.categories.flatMap((category) =>
     category.subcategories.flatMap((sub) =>
       sub.groups.map((group, index) => ({
@@ -137,4 +137,75 @@ test("対象指定のない選択科目はすべての科目から除外条件�
     { label: "対象", value: "すべての科目" },
     { label: "除外する科目番号", value: "AB で始まる科目" },
   ]);
+});
+
+test("配布5要件の見出しと条件の全文が変更前と一致する", () => {
+  const hashes = {
+    "coins-iim": "58601fbaf0736eca6df366dc3291efe921e52cdf235fd9c36cae281106f58dd9",
+    "coins-isys": "42830f1370bc642b023658b3f2954d4023b977719e58a589bce1529cf6a6c362",
+    "coins-software": "6012f23e5294500a936304b855ddfb0991fab19056c73107efcad41038f0752d",
+    "esys-eme": "cb4fca0c3ddacb299ac6eb4d0b87a80f92800c5383ea67686523879b5db6e4f8",
+    "esys-ies": "3334113737c3cd5d9cc366b28c3b9dfee41e71b083fc4fe02dc040671934deda",
+  };
+  for (const [major, expected] of Object.entries(hashes)) {
+    const requirement = loadBundledRequirement("2024-" + major + ".json");
+    const output = [
+      getRequirementLabel(requirement),
+      requirement.categories.flatMap((c) =>
+        c.subcategories.flatMap((sub) =>
+          sub.groups.map((group, i) => [
+            getGroupLabel(sub, i),
+            getGroupCondition(sub, i),
+            getPhysicalEducationLabel(group),
+          ]),
+        ),
+      ),
+    ];
+    assert.equal(
+      createHash("sha256").update(JSON.stringify(output)).digest("hex"),
+      expected,
+      major,
+    );
+  }
+});
+test("選択と自由の区分上限は有効な区分があるときだけ表示する", () => {
+  for (const type of ["elective", "free"] as const)
+    for (const majorCategory of ["", "甲"]) {
+      const group = {
+        id: "g",
+        includeRules: { categories: [{ majorCategory }], maxCoursesPerCategory: 1 },
+      };
+      assert.equal(
+        getGroupCondition({ type, groups: [group] }, 0).rows.some((r) => r.label === "算入科目数"),
+        !!majorCategory,
+      );
+    }
+});
+test("指定必修以外にも履修方法がある場合と指定名が空の場合は見出しを残す", () => {
+  for (const includeRules of [{ courseNames: ["科目"], prefixes: ["X"] }, { courseNames: [" "] }]) {
+    assert.ok(
+      getGroupCondition({ type: "required", groups: [{ id: "g", includeRules }] }, 0).label,
+    );
+  }
+});
+
+test("体育の略称判定と詳細表示では空の条件を無視する", () => {
+  const categories = [
+    { majorCategory: "" },
+    { majorCategory: "体育", middleCategory: "学類（春学期1年次）" },
+  ];
+  const includeRules = { categories, prefixes: [" "], courseNames: [" "], allowedPrefixes: [" "] };
+  assert.equal(getPhysicalEducationLabel({ id: "g", includeRules }), "1年次春学期体育");
+  assert.equal(
+    getPhysicalEducationLabel({
+      id: "g",
+      includeRules: {
+        ...includeRules,
+        prefixes: [" X "],
+        courseNames: [" 演習Ａ "],
+        allowedPrefixes: [" Z "],
+      },
+    }),
+    "「X」で始まる科目、学類（春学期1年次）、演習A、対象科目番号 Z",
+  );
 });

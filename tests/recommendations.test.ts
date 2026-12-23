@@ -1,47 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createTestRequirement, createTestRecord } from "./helpers";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
 import { recommendCourses } from "../src/lib/requirements/recommendations";
-import type {
-  Course,
-  GraduationRequirements,
-  RequirementSubcategory,
-  UserCourseRecord,
-} from "../src/types";
+import type { Course, UserCourseRecord } from "../src/types";
 
-const date = "2026-01-01T00:00:00.000Z";
-
-/** @returns 合成した履修要件 */
-function definition(
-  totalCredits: number,
-  ...subcategories: RequirementSubcategory[]
-): GraduationRequirements {
-  return {
-    id: "requ_example",
-    year: 2024,
-    department: "学類",
-    totalCredits,
-    categories: [{ id: "ctgy_example", name: "専門科目", subcategories }],
-    version: "1.0.0",
-    createdAt: date,
-    updatedAt: date,
-  };
-}
-
-/** @returns 合成した履修記録 */
+/**
+ * @param course 判定対象の科目
+ * @param grade 総合評価
+ * @returns 2025年度の履修記録
+ */
 function record(course: Course, grade: UserCourseRecord["grade"] = "A"): UserCourseRecord {
-  return {
+  return createTestRecord({
     id: course.id || "record",
     courseId: course.id,
     courseName: course.name,
     credits: course.credits,
     year: 2025,
     category: "A",
-    semester: "full",
     grade,
-    isPassed: grade === "A" || grade === "認",
-    isInProgress: grade === "履修中",
-  };
+  });
 }
 
 test("履修中を修得と仮定し、残った必修の候補だけを開講年度の最新データから出す", () => {
@@ -49,7 +27,7 @@ test("履修中を修得と仮定し、残った必修の候補だけを開講�
   const latest = { id: "X2", name: "演習", credits: 1 };
   const wrong = { ...latest, id: "Y2" };
   const older = { ...latest, id: "X3" };
-  const requirements = definition(3, {
+  const requirements = createTestRequirement(3, {
     id: "sbct_core",
     type: "required",
     groups: [
@@ -76,7 +54,7 @@ test("履修中を修得と仮定し、残った必修の候補だけを開講�
 test("科目群の不足を選択欄と合計で二重に数えず、残る選択欄の不足には別の候補を出す", () => {
   const groupCourse = { id: "X1", name: "指定科目", credits: 2 };
   const extra = { id: "Y1", name: "その他", credits: 1 };
-  const requirements = definition(4, {
+  const requirements = createTestRequirement(4, {
     id: "sbct_selection",
     type: "elective",
     minCredits: 3,
@@ -107,7 +85,7 @@ test("合計だけが不足するときは算入できる科目を3件に絞り�
     name,
     credits: 1,
   }));
-  const requirements = definition(3, {
+  const requirements = createTestRequirement(3, {
     id: "sbct_selection",
     type: "elective",
     minCredits: 2,
@@ -127,7 +105,7 @@ test("合計だけが不足するときは算入できる科目を3件に絞り�
 test("算入上限のため候補がない科目群も不足を表示する", () => {
   const earned = { id: "Y1", name: "別の指定科目", credits: 1 };
   const tooLarge = { id: "X1", name: "上限を超える科目", credits: 2 };
-  const requirements = definition(1, {
+  const requirements = createTestRequirement(1, {
     id: "sbct_selection",
     type: "elective",
     minCredits: 1,
@@ -154,7 +132,7 @@ test("所属学類の選択枠が上限に達していれば、空きのある�
   const capped = { id: "A2", name: "専門の追加候補", credits: 1 };
   const available = { id: "B1", name: "空きのある選択科目", credits: 1 };
   const requirements = {
-    ...definition(
+    ...createTestRequirement(
       2,
       {
         id: "sbct_capped",
@@ -187,7 +165,7 @@ test("同名のクラスが判定枠を占めても異なる科目を候補に�
     credits: 1,
   }));
   const available = { id: "B1", name: "別の選択科目", credits: 1 };
-  const requirements = definition(2, {
+  const requirements = createTestRequirement(2, {
     id: "sbct_open",
     type: "elective",
     minCredits: 1,
@@ -202,7 +180,7 @@ test("同名のクラスが判定枠を占めても異なる科目を候補に�
 test("合計が増えても別の未達科目群の不足が増える科目は勧めない", () => {
   const taken = { id: "X3", name: "共有科目", credits: 2 };
   const candidate = { id: "X5", name: "追加候補", credits: 1 };
-  const requirements = definition(8, {
+  const requirements = createTestRequirement(8, {
     id: "sbct_selection",
     type: "elective",
     minCredits: 0,
@@ -249,4 +227,37 @@ test("合計が増えても別の未達科目群の不足が増える科目は�
       (row) => row.courses.length === 0,
     ),
   );
+});
+
+test("別主専攻の同名科目を修得済みでも番号制限付きの指定必修を推薦する", () => {
+  const course = { id: "FG20222", name: "専門英語B", credits: 1 };
+  const req = createTestRequirement(1, {
+    id: "s",
+    type: "required",
+    groups: [{ id: "g", includeRules: { courseNames: [course.name], allowedPrefixes: ["FG20"] } }],
+  });
+  const taken = record({ ...course, id: "FG40222" });
+  assert.deepEqual(recommendCourses(req, [taken], { 2025: [course] }, {}), [
+    { label: course.name, missingCredits: 1, courses: [course] },
+  ]);
+});
+test("上限1単位に0.9単位算入した枠では残り0.1単位に収まる科目を優先する", () => {
+  const req = createTestRequirement(1, {
+    id: "s",
+    type: "free",
+    minCredits: 0,
+    maxCredits: 1,
+    groups: [{ id: "g", maxCredits: 1 }],
+  });
+  const taken = record({ id: "A", name: "既修", credits: 0.9 });
+  req.prefixes = [" Y "];
+  const extra = { id: "X", name: "追加", credits: 0.1 };
+  const others = Array.from({ length: 17 }, (_, i) => ({
+    id: "Y" + i,
+    name: String(i),
+    credits: 0.2,
+  }));
+  assert.deepEqual(recommendCourses(req, [taken], { 2025: [...others, extra] }, {})[0].courses, [
+    extra,
+  ]);
 });
