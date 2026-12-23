@@ -27,6 +27,7 @@ export const GroupStatusSchema = v.object({
   isSatisfied: v.boolean(),
   earnedCredits: v.pipe(v.number(), v.minValue(0)),
   inProgressCredits: v.pipe(v.number(), v.minValue(0)),
+  namedInProgressCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
   requiredCredits: v.pipe(v.number(), v.minValue(0)),
   maxCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
   matchedCourses: v.array(MatchedCourseSchema),

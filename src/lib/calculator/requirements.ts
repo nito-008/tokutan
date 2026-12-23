@@ -107,6 +107,7 @@ function required(
   const status = {
     groupId: group.id,
     requiredCredits,
+    namedInProgressCredits: totals(named).inProgressCredits,
     matchedCourses,
     ...credits,
     isSatisfied: named.every((c) => c.isPassed) && credits.earnedCredits >= requiredCredits,

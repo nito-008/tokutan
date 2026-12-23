@@ -6,8 +6,9 @@ import {
   Legend,
   Tooltip,
 } from "chart.js";
-import { type Component, createEffect, onCleanup, onMount } from "solid-js";
-import { formatCreditPercentage, graduationChartCredits } from "~/lib/requirements/credits";
+import { type Component, createEffect, onCleanup, onMount, Show } from "solid-js";
+import { formatCreditPercentage } from "~/lib/requirements/credits";
+import { effectiveCredits } from "~/lib/requirements/display";
 import { cn } from "~/lib/utils";
 import type { RequirementStatus } from "~/types";
 import { PendingCredits } from "./PendingCredits";
@@ -20,6 +21,7 @@ interface DonutChartProps {
   totalEarned: number;
   totalRequired: number;
   totalInProgress: number;
+  surplusCredits: number;
 }
 
 interface ChartSegment {
@@ -33,11 +35,15 @@ interface ChartSegment {
 
 const remainingColor = "#e5e7eb";
 const pendingColor = "#e0f2fe";
-const stripeColor = "#0284c7";
-const stripeTileSize = 8;
+const stripeColor = "#38bdf8";
+const stripePeriod = 8;
 const stripeWidth = 2;
-const stripePeriod = stripeTileSize / Math.SQRT2;
-const stripeBackground = `repeating-linear-gradient(135deg, ${stripeColor} 0px ${stripeWidth}px, ${pendingColor} ${stripeWidth}px ${stripePeriod}px)`;
+const stripeStart = (stripePeriod - stripeWidth) / 2;
+const stripeEnd = stripeStart + stripeWidth;
+const stripeBackground = `repeating-linear-gradient(135deg,
+  ${pendingColor} 0 ${stripeStart - 0.5}px,
+  ${stripeColor} ${stripeStart + 0.5}px ${stripeEnd - 0.5}px,
+  ${pendingColor} ${stripeEnd + 0.5}px ${stripePeriod}px)`;
 const categoryColors: Record<string, string> = {
   専門科目: "#0284c7", // sky-600 (濃い水色)
   専門基礎科目: "#0ea5e9", // sky-500 (水色)
@@ -47,34 +53,35 @@ const categoryColors: Record<string, string> = {
 
 /**
  * @param status 卒業判定結果
- * @returns 円グラフと凡例に表示する区分別、履修中、未取得の単位
+ * @returns 円グラフの中央と凡例に表示する有効単位とその内訳
  */
-export function graduationChartSegments(status: RequirementStatus): ChartSegment[] {
-  const segments: ChartSegment[] = status.categoryStatuses.map((category) => ({
+export function graduationChartData(status: RequirementStatus): DonutChartProps {
+  const credits = effectiveCredits(status);
+  const segments: ChartSegment[] = status.categoryStatuses.map((category, index) => ({
     label: category.categoryName,
-    credits: category.earnedCredits,
+    credits: credits.categoryCredits[index],
     requiredCredits: category.requiredCredits,
     color: categoryColors[category.categoryName] || "#94a3b8",
     legendColor: categoryColors[category.categoryName] || "#bae6fd",
   }));
-  const { inProgressCredits, remainingCredits } = graduationChartCredits({
-    earnedCredits: status.totalEarnedCredits,
-    requiredCredits: status.totalRequiredCredits,
-    inProgressCredits: status.totalInProgressCredits,
-  });
-  if (inProgressCredits > 0) {
+  if (credits.inProgressCredits > 0) {
     segments.push({
-      label:
-        inProgressCredits < status.totalInProgressCredits ? "履修中（卒業までの分）" : "履修中",
-      credits: inProgressCredits,
+      label: "履修中",
+      credits: credits.inProgressCredits,
       color: pendingColor,
       striped: true,
     });
   }
-  if (remainingCredits > 0) {
-    segments.push({ label: "未取得", credits: remainingCredits, color: remainingColor });
+  if (credits.remainingCredits > 0) {
+    segments.push({ label: "未取得", credits: credits.remainingCredits, color: remainingColor });
   }
-  return segments;
+  return {
+    segments,
+    totalEarned: credits.earnedCredits,
+    totalInProgress: credits.inProgressCredits,
+    totalRequired: status.totalRequiredCredits,
+    surplusCredits: credits.surplusCredits,
+  };
 }
 
 /**
@@ -104,22 +111,21 @@ export function chartSegmentStyle(segment: ChartSegment) {
  */
 function createStripePattern(canvas: HTMLCanvasElement): CanvasPattern | string {
   const tile = canvas.ownerDocument.createElement("canvas");
-  tile.width = tile.height = stripeTileSize;
+  const scale = Math.ceil(window.devicePixelRatio);
+  tile.width = stripePeriod * scale;
+  tile.height = 1;
   const context = tile.getContext("2d");
   const target = canvas.getContext("2d");
   if (!context || !target) return pendingColor;
 
   context.fillStyle = pendingColor;
   context.fillRect(0, 0, tile.width, tile.height);
-  context.strokeStyle = stripeColor;
-  context.lineWidth = stripeWidth;
-  context.beginPath();
-  for (let offset = 0; offset <= stripeTileSize * 2; offset += stripeTileSize) {
-    context.moveTo(offset, 0);
-    context.lineTo(offset - stripeTileSize, stripeTileSize);
-  }
-  context.stroke();
-  return target.createPattern(tile, "repeat") ?? pendingColor;
+  // タイルごとに斜線を描くと線端のアンチエイリアスが継ぎ目に残る。
+  context.fillStyle = stripeColor;
+  context.fillRect(stripeStart * scale, 0, stripeWidth * scale, tile.height);
+  const pattern = target.createPattern(tile, "repeat");
+  pattern?.setTransform(new DOMMatrix().rotate(45).scale(1 / scale));
+  return pattern ?? pendingColor;
 }
 
 export const DonutChart: Component<DonutChartProps> = (props) => {
@@ -181,7 +187,8 @@ export const DonutChart: Component<DonutChartProps> = (props) => {
     chartInstance?.destroy();
   });
 
-  const percentage = () => formatCreditPercentage(props.totalEarned, props.totalRequired);
+  const percentage = () =>
+    formatCreditPercentage(props.totalEarned + props.totalInProgress, props.totalRequired);
 
   return (
     <div class="relative mx-auto aspect-square w-full max-w-64">
@@ -191,6 +198,7 @@ export const DonutChart: Component<DonutChartProps> = (props) => {
         }}
       />
       <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+        <span class="text-xs text-muted-foreground">有効単位</span>
         <span class="text-3xl font-bold whitespace-nowrap tabular-nums">{percentage()}</span>
         <span
           class={cn(
@@ -209,6 +217,11 @@ export const DonutChart: Component<DonutChartProps> = (props) => {
             {props.totalRequired}単位
           </span>
         </span>
+        <Show when={props.surplusCredits > 0}>
+          <span class="mt-1 text-xs tabular-nums text-muted-foreground">
+            余剰 {props.surplusCredits}単位
+          </span>
+        </Show>
       </div>
     </div>
   );

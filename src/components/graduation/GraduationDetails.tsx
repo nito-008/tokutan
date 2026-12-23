@@ -19,7 +19,7 @@ import {
   chartSegmentCredits,
   chartSegmentStyle,
   DonutChart,
-  graduationChartSegments,
+  graduationChartData,
 } from "./DonutChart";
 import { RequirementTree } from "./RequirementTree";
 
@@ -35,7 +35,7 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
   const assessment = createMemo(() => displayAssessment(props, showInProgress()));
   const status = () => assessment().status;
   const summary = createMemo(() => graduationSummary(status()));
-  const segments = createMemo(() => graduationChartSegments(status()));
+  const chart = createMemo(() => graduationChartData(status()));
 
   return (
     <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
@@ -72,16 +72,11 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
           </Show>
         </CardHeader>
         <CardContent>
-          <DonutChart
-            segments={segments()}
-            totalEarned={status().totalEarnedCredits}
-            totalRequired={status().totalRequiredCredits}
-            totalInProgress={status().totalInProgressCredits}
-          />
+          <DonutChart {...chart()} />
 
           {/* 凡例 */}
           <div class="flex flex-col gap-2">
-            <For each={segments()}>
+            <For each={chart().segments}>
               {(segment) => (
                 <div class="flex items-start gap-2 text-sm">
                   <span class="line-icon">

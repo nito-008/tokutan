@@ -6,10 +6,10 @@ import {
   creditShortage,
   creditTotals,
   formatCreditPercentage,
-  graduationChartCredits,
   hasUnmetBreakdown,
 } from "../src/lib/requirements/credits";
-import type { GraduationRequirements, UserCourseRecord } from "../src/types";
+import { effectiveCredits } from "../src/lib/requirements/display";
+import type { GraduationRequirements, RequirementStatus, UserCourseRecord } from "../src/types";
 import { catalog, master } from "./catalog";
 
 test("必要単位または修得単位が0なら達成率は0%になる", () => {
@@ -116,30 +116,83 @@ test("履修中の単位を差し引き、下限のない区分や端数誤差�
   );
 });
 
-test("円グラフの未修得部分は履修中と残りの不足に重複なく分かれる", () => {
+test("有効単位は必要単位を上限とし、超過分は余剰になる", () => {
   const cases = [
-    { earned: 0, required: 124, pending: 0, chartPending: 0, remaining: 124 },
-    { earned: 100.5, required: 124, pending: 13, chartPending: 13, remaining: 10.5 },
-    { earned: 100, required: 124, pending: 24, chartPending: 24, remaining: 0 },
-    { earned: 100, required: 124, pending: 30, chartPending: 24, remaining: 0 },
-    { earned: 124, required: 124, pending: 2, chartPending: 0, remaining: 0 },
-    { earned: 126, required: 124, pending: 2, chartPending: 0, remaining: 0 },
-    { earned: 0, required: 0, pending: 2, chartPending: 0, remaining: 0 },
-    { earned: 0.7, required: 0.8, pending: 0.1, chartPending: 0.1, remaining: 0 },
-  ];
-  for (const { earned, required, pending, chartPending, remaining } of cases) {
-    const chart = graduationChartCredits({
-      earnedCredits: earned,
-      requiredCredits: required,
-      inProgressCredits: pending,
-    });
-    assert.deepEqual(chart, { inProgressCredits: chartPending, remainingCredits: remaining });
-    assert.ok(chart.inProgressCredits >= 0 && chart.inProgressCredits <= pending);
-    assert.ok(chart.remainingCredits >= 0);
-    const difference =
-      chart.inProgressCredits + chart.remainingCredits - Math.max(0, required - earned);
-    assert.ok(Math.abs(difference) <= required * Number.EPSILON);
+    [0, 0, 124, 0, 0, 124, 0],
+    [100.5, 13, 124, 100.5, 13, 10.5, 0],
+    [100, 24, 124, 100, 24, 0, 0],
+    [100, 30, 124, 100, 24, 0, 6],
+    [124, 2, 124, 124, 0, 0, 2],
+    [126, 2, 124, 124, 0, 0, 4],
+    [0, 2, 0, 0, 0, 0, 2],
+    [0.7, 0.1, 0.8, 0.7, 0.1, 0, 0],
+  ] as const;
+  for (const [
+    earned,
+    pending,
+    required,
+    effectiveEarned,
+    effectivePending,
+    remaining,
+    surplus,
+  ] of cases) {
+    const status: RequirementStatus = {
+      requirementsId: "requ_example",
+      totalRequiredCredits: required,
+      totalEarnedCredits: earned,
+      totalInProgressCredits: pending,
+      categoryStatuses: [
+        {
+          categoryId: "ctgy_free",
+          categoryName: "自由科目",
+          requiredCredits: 0,
+          earnedCredits: earned,
+          inProgressCredits: pending,
+          isSatisfied: true,
+          subcategoryStatuses: [],
+        },
+      ],
+      isGraduationEligible: earned >= required,
+      calculatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const effective = effectiveCredits(status);
+    assert.ok(Math.abs(effective.earnedCredits - effectiveEarned) <= Number.EPSILON);
+    assert.ok(Math.abs(effective.inProgressCredits - effectivePending) <= Number.EPSILON);
+    assert.equal(effective.remainingCredits, remaining);
+    assert.equal(effective.surplusCredits, surplus);
+    assert.deepEqual(effective.categoryCredits, [effective.earnedCredits]);
   }
+});
+
+test("各区分の下限に必要な有効単位を先に確保し、残りは定義順に配分する", () => {
+  const effective = effectiveCredits({
+    requirementsId: "requ_example",
+    totalRequiredCredits: 8,
+    totalEarnedCredits: 12,
+    totalInProgressCredits: 0,
+    categoryStatuses: [
+      { name: "A", required: 2, earned: 5 },
+      { name: "B", required: 3, earned: 4 },
+      { name: "C", required: 1, earned: 3 },
+    ].map(({ name, required, earned }) => ({
+      categoryId: `ctgy_${name}`,
+      categoryName: name,
+      requiredCredits: required,
+      earnedCredits: earned,
+      inProgressCredits: 0,
+      isSatisfied: true,
+      subcategoryStatuses: [],
+    })),
+    isGraduationEligible: true,
+    calculatedAt: "2026-01-01T00:00:00.000Z",
+  });
+  assert.deepEqual(effective, {
+    earnedCredits: 8,
+    inProgressCredits: 0,
+    remainingCredits: 0,
+    surplusCredits: 4,
+    categoryCredits: [4, 3, 1],
+  });
 });
 
 test("数値上は足りていても、指定科目や下位要件に不足が残っていれば内訳が未達になる", () => {
