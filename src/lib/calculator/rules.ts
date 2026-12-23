@@ -30,6 +30,38 @@ export function uniqueRecords(records: UserCourseRecord[]): UserCourseRecord[] {
 export type Candidate = UserCourseRecord & { possibleIds?: string[] };
 
 /**
+ * @param records 判定対象の成績
+ * @param catalog 開講年度別の公式KdBの科目
+ * @param passed 科目番号付きの合格済み科目の正規化名
+ * @returns 番号なし認定行ごとに正規化名と同年度・同名の科目候補
+ */
+function recognizedCourses(
+  records: UserCourseRecord[],
+  catalog: CourseCatalog,
+  passed: ReadonlySet<string>,
+) {
+  const byYear = new Map<number, Map<string, Course[]>>();
+  const recognized = new Map<UserCourseRecord, { name: string; courses: Course[] }>();
+  for (const record of records) {
+    if (record.courseId || record.grade !== "認" || record.credits <= 0) continue;
+    const name = normalizeName(record.courseName);
+    if (!name || passed.has(name)) continue;
+    const byName = byYear.get(record.year) ?? new Map<string, Course[]>();
+    const courses = byName.get(name) ?? [];
+    byName.set(name, courses);
+    byYear.set(record.year, byName);
+    recognized.set(record, { name, courses });
+  }
+  // 全科目を索引化すると、認定科目が少ない場合まで不要な索引を持つことになる。
+  for (const [year, byName] of byYear) {
+    for (const course of catalog[year] ?? []) {
+      byName.get(normalizeName(course.name))?.push(course);
+    }
+  }
+  return recognized;
+}
+
+/**
  * @param records 重複した再履修を除いた成績
  * @param catalog 公式KdBの科目
  * @returns 認定行には全候補を保持する。照合できない行は別途、未算入として表示する。
@@ -38,21 +70,20 @@ export function candidatesFor(records: UserCourseRecord[], catalog: CourseCatalo
   const passed = new Set(
     records.filter((c) => c.courseId && c.isPassed).map((c) => normalizeName(c.courseName)),
   );
+  const recognized = recognizedCourses(records, catalog, passed);
   const candidates: Candidate[] = [];
   for (const record of records) {
     if (record.courseId) {
       candidates.push(record);
       continue;
     }
-    const name = normalizeName(record.courseName);
-    if (record.grade !== "認" || !name || passed.has(name) || record.credits <= 0) continue;
-    const possibleIds = (catalog[record.year] ?? [])
-      .filter((c) => normalizeName(c.name) === name && c.credits === record.credits)
-      .map((c) => c.id);
+    const match = recognized.get(record);
+    if (!match || passed.has(match.name)) continue;
+    const possibleIds = match.courses.filter((c) => c.credits === record.credits).map((c) => c.id);
     if (!possibleIds.length) continue;
     // 代表の番号を割り振ると、同名科目の開設学類や対象クラスを誤って確定してしまう。
     candidates.push({ ...record, possibleIds });
-    passed.add(name);
+    passed.add(match.name);
   }
   return candidates;
 }

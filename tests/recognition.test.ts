@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
+import { candidatesFor } from "../src/lib/calculator/rules";
 import { parseTwinsCsv } from "../src/lib/parsers/twins-csv";
 import { initialRequirement } from "../src/lib/requirements/selector-utils";
 import { catalog, master } from "./catalog";
@@ -29,6 +30,27 @@ function read(...rows: string[]): UserCourseRecord[] {
     isPassed: row.finalGrade === "認",
     isInProgress: false,
   }));
+}
+
+/**
+ * @param courseName 認定時の科目名
+ * @param credits 認定単位数
+ * @param year 開講年度
+ * @returns 架空の科目番号なしの認定記録
+ */
+function recognized(courseName: string, credits = 1, year = 2024): UserCourseRecord {
+  return {
+    id: `${year}-${courseName}-${credits}`,
+    courseId: "",
+    courseName,
+    credits,
+    year,
+    grade: "認",
+    semester: "full",
+    category: "C",
+    isPassed: true,
+    isInProgress: false,
+  };
 }
 
 test("初回と選択先の廃止時は工シスの知的・機能、保存済みならその専攻を選ぶ", () => {
@@ -72,4 +94,81 @@ test("重複行、単位不一致、未特定、同名で開設学類が異な�
   const result = calculateRequirementStatus(r, records, catalog, master);
   assert.equal(result.totalEarnedCredits, 1);
   assert.equal(result.unmatchedCourses?.length, 4);
+});
+
+test("認定は正規化した科目名と単位で全候補を元の順序で保持し、照合成立後に同名を除く", () => {
+  const byYear = {
+    2024: [
+      { id: "X3", name: "実習　Ａ", credits: 1 },
+      { id: "X2", name: "実習 A", credits: 2 },
+      { id: "X1", name: "実習 A", credits: 1 },
+      { id: "Z1", name: "演習 B", credits: 1 },
+    ],
+    2025: [
+      { id: "Y1", name: "実習 A", credits: 1 },
+      { id: "Y2", name: "実習 a", credits: 1 },
+    ],
+  };
+  const accepted = recognized("  実習  A  ");
+  const lowercase = recognized("実習 a", 1, 2025);
+  const passed = { ...recognized("演習 Ｂ"), courseId: "Z1", grade: "A" as const };
+  assert.deepEqual(
+    candidatesFor(
+      [
+        recognized("実習 A", 3),
+        accepted,
+        recognized("実習 A", 2),
+        recognized("実習 A", 1, 2025),
+        lowercase,
+        recognized("演習 B"),
+        passed,
+      ],
+      byYear,
+    ),
+    [{ ...accepted, possibleIds: ["X3", "X1"] }, { ...lowercase, possibleIds: ["Y2"] }, passed],
+  );
+});
+
+test("認定行が増えても照合する年度の科目を繰り返し走査しない", () => {
+  const reads = { 2024: 0, 2025: 0, 2026: 0 };
+  const recognitionYears = [2024, 2025] as const;
+  const years = [...recognitionYears, 2026] as const;
+  const byYear = Object.fromEntries(
+    years.map((year) => [
+      year,
+      Array.from({ length: 40 }, (_, i) => ({
+        id: `X${year}-${i}`,
+        get name() {
+          reads[year]++;
+          return `科目${year}-${i}`;
+        },
+        credits: 1,
+      })),
+    ]),
+  );
+
+  const passed = { ...recognized("通常科目"), courseId: "Z1", grade: "A" as const };
+  assert.deepEqual(candidatesFor([passed], byYear), [passed]);
+  assert.deepEqual(reads, { 2024: 0, 2025: 0, 2026: 0 });
+
+  const cases = recognitionYears.flatMap((year) =>
+    Array.from({ length: 20 }, (_, i) => ({
+      record: recognized(`科目${year}-${i}`, 1, year),
+      possibleIds: [`X${year}-${i}`],
+    })),
+  );
+  assert.deepEqual(
+    candidatesFor(
+      cases.map(({ record }) => record),
+      byYear,
+    ),
+    cases.map(({ record, possibleIds }) => ({ ...record, possibleIds })),
+  );
+  for (const year of recognitionYears) {
+    assert.ok(
+      reads[year] <= byYear[year].length,
+      `${year}年度の科目名を${reads[year]}回読み取った`,
+    );
+  }
+  assert.equal(reads[2026], 0);
 });
