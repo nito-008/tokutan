@@ -198,7 +198,6 @@ export const DonutChart: Component<DonutChartProps> = (props) => {
         }}
       />
       <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <span class="text-xs text-muted-foreground">有効単位</span>
         <span class="text-3xl font-bold whitespace-nowrap tabular-nums">{percentage()}</span>
         <span
           class={cn(

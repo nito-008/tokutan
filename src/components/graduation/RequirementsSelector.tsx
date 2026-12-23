@@ -180,10 +180,6 @@ export const RequirementsSelector: Component = () => {
       fallback={<div class="h-control w-full animate-pulse bg-muted rounded-lg lg:flex-1" />}
     >
       <div class="flex w-full min-w-0 flex-col gap-4 lg:flex-1 lg:flex-row">
-        <span class="text-sm font-medium text-foreground whitespace-nowrap lg:self-center">
-          卒業要件:
-        </span>
-
         <div class="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row">
           <Select
             class="w-full sm:w-40 sm:shrink-0"
