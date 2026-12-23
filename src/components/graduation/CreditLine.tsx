@@ -1,13 +1,16 @@
-import { type Component, type JSX, Show } from "solid-js";
+import { type Component, createMemo, type JSX, Show } from "solid-js";
 import { creditShortage, type Credits, hasUnmetBreakdown } from "~/lib/requirements/credits";
+import { cn } from "~/lib/utils";
 
 interface CreditLineProps {
   label: string;
   credits: Credits;
+  labelIcon?: JSX.Element;
   labelSuffix?: JSX.Element;
 }
 
 export const CreditLine: Component<CreditLineProps> = (props) => {
+  const icon = createMemo(() => props.labelIcon);
   const warning = () => {
     const remaining = creditShortage(props.credits);
     if (remaining > 0) return `あと${remaining}単位`;
@@ -20,12 +23,18 @@ export const CreditLine: Component<CreditLineProps> = (props) => {
   };
 
   return (
-    <span class="@container block w-full min-w-0">
+    <span class={cn("@container block w-full min-w-0", icon() && "pl-6")}>
       <span
         data-layout="credit-line"
         class="grid grid-cols-label-value items-center gap-x-2 gap-y-1 text-left @sm:grid-cols-credit"
       >
-        <span data-field="label" class="min-w-0 whitespace-pre-line text-balance wrap-anywhere">
+        <span
+          data-field="label"
+          class={cn("min-w-0 whitespace-pre-line text-balance wrap-anywhere", icon() && "relative")}
+        >
+          <Show when={icon()}>
+            {(value) => <span class="line-icon absolute right-full top-0 mr-2">{value()}</span>}
+          </Show>
           {props.label}
           <Show when={props.labelSuffix}>
             {(suffix) => (

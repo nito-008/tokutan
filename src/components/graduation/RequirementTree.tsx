@@ -127,12 +127,10 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
   return (
     <div class="border border-border rounded-xl p-3 space-y-4">
       <div class="flex min-w-0 items-start gap-2 text-sm font-medium">
-        <span class="line-icon">
-          <StatusIcon isSatisfied={props.subcategory.isSatisfied} />
-        </span>
         <CreditLine
           label={label()}
           credits={props.subcategory}
+          labelIcon={<StatusIcon isSatisfied={props.subcategory.isSatisfied} />}
           labelSuffix={
             unnamedSections().length > 0 ? (
               <ConditionPopover sections={unnamedSections()} label={unnamedLabel()} />

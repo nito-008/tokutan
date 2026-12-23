@@ -182,6 +182,22 @@ async function checkLayout(page: Page, width: number, expanded = false) {
       const candidates = rows("candidate");
       for (const [index, line] of lines.entries()) {
         checkFields(line, ["label", "credits", "warning"], ["warning"], `単位集計[${index + 1}]`);
+        const label = line.querySelector('[data-field="label"]');
+        const heading = line.parentElement?.parentElement;
+        // アコーディオンと科目行の丸には別の配置基準があるため、区分見出しの左の丸だけを検査する。
+        const icon = heading?.closest("button")
+          ? null
+          : (heading?.querySelector(":scope > .line-icon > svg") ??
+            label?.querySelector(":scope > .line-icon > svg"));
+        if (label && icon) {
+          const iconBox = bounds(icon);
+          const firstLineCenter =
+            bounds(label).top + parseFloat(getComputedStyle(label).lineHeight) / 2;
+          check(
+            Math.abs(iconBox.top + iconBox.height / 2 - firstLineCenter) <= 1,
+            `単位集計[${index + 1}]: 状態アイコンと見出しの行が揃っていない`,
+          );
+        }
       }
       if (expanded) {
         check(lines.length > 0 && candidates.length > 0, "単位集計または履修候補の検査対象がない");
