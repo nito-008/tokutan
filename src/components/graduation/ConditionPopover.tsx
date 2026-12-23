@@ -1,7 +1,7 @@
 import * as Popover from "@kobalte/core/popover";
 import Info from "lucide-solid/icons/info";
 import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
-import { type Component, createSignal, For, type JSX, onCleanup } from "solid-js";
+import { type Component, createMemo, createSignal, For, type JSX, onCleanup } from "solid-js";
 import type { MatchedCourse } from "~/types";
 import { cn } from "~/lib/utils";
 
@@ -34,7 +34,7 @@ interface ReviewPopoverProps {
  * @returns 仮算入の理由と対象を確認するアイコン
  */
 export const ReviewPopover: Component<ReviewPopoverProps> = (props) => {
-  const rows = () => {
+  const rows = createMemo(() => {
     const courses = props.courses;
     return [
       ...(courses
@@ -57,12 +57,13 @@ export const ReviewPopover: Component<ReviewPopoverProps> = (props) => {
           "同年度のKdBに科目名と単位数が一致する候補が複数あり、科目番号によって算入条件が異なるため、仮算入しています。実際の認定内容を確認してください。",
       },
     ];
-  };
+  });
+  const sections = createMemo(() => [rows()]);
 
   return (
     <DetailPopover
       label={`${props.label}の要確認事項`}
-      sections={[rows()]}
+      sections={sections()}
       class="text-warning-foreground hover:text-warning-foreground"
       icon={<TriangleExclamationPoint class="size-4" aria-hidden="true" />}
     />

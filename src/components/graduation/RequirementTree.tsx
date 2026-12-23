@@ -1,7 +1,7 @@
 import BadgeCheck from "lucide-solid/icons/badge-check";
 import Circle from "lucide-solid/icons/circle";
 import CircleCheck from "lucide-solid/icons/circle-check";
-import { type Component, createMemo, createUniqueId, For, Show } from "solid-js";
+import { type Component, createMemo, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import {
   Accordion,
   AccordionContent,
@@ -33,7 +33,16 @@ interface RequirementTreeProps {
   showGrades?: boolean;
 }
 
+/** @param props 卒業要件と判定結果
+ * @returns 区分別に開閉できる判定一覧 */
 export const RequirementTree: Component<RequirementTreeProps> = (props) => {
+  const definitions = createMemo(() => {
+    const index = new Map<string, Map<string, RequirementSubcategory>>();
+    for (const category of props.requirements?.categories ?? []) {
+      index.set(category.id, new Map(category.subcategories.map((sub) => [sub.id, sub])));
+    }
+    return index;
+  });
   return (
     <Accordion multiple={true} collapsible class="w-full">
       <For each={props.categoryStatuses}>
@@ -43,19 +52,15 @@ export const RequirementTree: Component<RequirementTreeProps> = (props) => {
             <AccordionContent>
               <div class="sm:pl-6 space-y-4">
                 <For each={category.subcategoryStatuses}>
-                  {(subcategory) => {
-                    const definition = props.requirements?.categories
-                      .find((c) => c.id === category.categoryId)
-                      ?.subcategories.find((s) => s.id === subcategory.subcategoryId);
-
-                    return (
-                      <SubcategoryPanel
-                        subcategory={subcategory}
-                        definition={definition}
-                        showGrades={props.showGrades}
-                      />
-                    );
-                  }}
+                  {(subcategory) => (
+                    <SubcategoryPanel
+                      subcategory={subcategory}
+                      definition={definitions()
+                        .get(category.categoryId)
+                        ?.get(subcategory.subcategoryId)}
+                      showGrades={props.showGrades}
+                    />
+                  )}
                 </For>
               </div>
             </AccordionContent>
@@ -96,19 +101,25 @@ export const RequirementTree: Component<RequirementTreeProps> = (props) => {
  * @returns 開閉ボタンと、折り畳み中も操作できる要確認ボタン
  */
 const CategoryHeader: Component<{ category: CategoryStatus }> = (props) => {
+  const courses = createMemo(() => reviewCourses(props.category));
   const triggerId = createUniqueId();
   const line = (id?: string) => (
     <div class="flex w-full min-w-0 items-start gap-2">
       <span class="line-icon">
         <StatusIcon isSatisfied={props.category.isSatisfied} />
       </span>
-      <CreditLine label={props.category.categoryName} credits={props.category} triggerId={id} />
+      <CreditLine
+        label={props.category.categoryName}
+        credits={props.category}
+        reviewCourses={courses()}
+        triggerId={id}
+      />
     </div>
   );
 
   return (
     <Show
-      when={reviewCourses(props.category).length > 0}
+      when={courses().length > 0}
       fallback={<AccordionTrigger class="hover:no-underline">{line()}</AccordionTrigger>}
     >
       <div class="grid grid-cols-1 [&>h3]:col-start-1 [&>h3]:row-start-1">
@@ -131,18 +142,21 @@ interface SubcategoryPanelProps {
   showGrades?: boolean;
 }
 
+/** @param props 小区分の定義と判定結果
+ * @returns 条件別の判定内容 */
 const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
   const isRequired = () => props.subcategory.subcategoryType === "required";
   const label = () => getSubcategoryLabel(props.subcategory.subcategoryType);
-  const conditions = createMemo(() =>
-    props.subcategory.groupStatuses.map((status) => {
-      const definition = props.definition;
-      const index = definition?.groups.findIndex((group) => group.id === status.groupId);
-      return definition && index !== undefined && index >= 0
+  const conditions = createMemo(() => {
+    const definition = props.definition;
+    const indices = new Map(definition?.groups.map((group, index) => [group.id, index]));
+    return props.subcategory.groupStatuses.map((status) => {
+      const index = indices.get(status.groupId);
+      return definition && index !== undefined
         ? getGroupCondition(definition, index)
         : { label: "条件情報なし", rows: [] };
-    }),
-  );
+    });
+  });
   const unnamedSections = createMemo(() =>
     conditions()
       .filter((condition) => !condition.label && condition.rows.length > 0)
@@ -206,24 +220,26 @@ interface ConditionBlockProps {
   showGrades?: boolean;
 }
 
+/** @param props 科目群と条件
+ * @returns 条件と該当科目の一覧 */
 const ConditionBlock: Component<ConditionBlockProps> = (props) => {
   return (
     <div data-unnamed={props.condition.label ? undefined : ""} class="space-y-2">
       <Show when={props.condition.label}>
         {(label) => (
-          <CreditLine
-            label={label()}
-            credits={props.groupStatus}
-            labelSuffix={
-              props.condition.rows.length > 0 ? (
-                <ConditionPopover sections={[props.condition.rows]} label={label()} />
-              ) : undefined
-            }
-          />
+          <>
+            <CreditLine
+              label={label()}
+              credits={props.groupStatus}
+              labelSuffix={
+                props.condition.rows.length > 0 ? (
+                  <ConditionPopover sections={[props.condition.rows]} label={label()} />
+                ) : undefined
+              }
+            />
+            <Separator />
+          </>
         )}
-      </Show>
-      <Show when={props.condition.label}>
-        <Separator />
       </Show>
       <div class="space-y-1">
         <For each={props.groupStatus.matchedCourses}>
@@ -274,28 +290,47 @@ const CourseItem: Component<{ course: MatchedCourse; showGrades?: boolean }> = (
   );
 };
 
+/** @param props 認定・履修・充足の状態
+ * @returns 優先順位に応じたアイコン */
 const StatusIcon: Component<{
   isSatisfied: boolean;
   isInProgress?: boolean;
   isUnregistered?: boolean;
   isRecognized?: boolean;
 }> = (props) => {
-  if (props.isRecognized) {
-    return <BadgeCheck class="size-4 text-grade-pass" />;
-  }
-  if (props.isUnregistered) {
-    return <Circle class="size-4 text-status-empty" />;
-  }
-  if (props.isInProgress) {
-    return <Circle class="size-4 text-status-enrolled fill-current" />;
-  }
-  return props.isSatisfied ? (
-    <CircleCheck class="size-4 text-status-passed" />
-  ) : (
-    <Circle class="size-4 text-status-incomplete fill-current" />
+  return (
+    <Switch fallback={<Circle class="size-4 text-status-incomplete fill-current" />}>
+      <Match when={props.isRecognized}>
+        <BadgeCheck class="size-4 text-grade-pass" />
+      </Match>
+      <Match when={props.isUnregistered}>
+        <Circle class="size-4 text-status-empty" />
+      </Match>
+      <Match when={props.isInProgress}>
+        <Circle class="size-4 text-status-enrolled fill-current" />
+      </Match>
+      <Match when={props.isSatisfied}>
+        <CircleCheck class="size-4 text-status-passed" />
+      </Match>
+    </Switch>
   );
 };
 
+const gradeClasses: Record<string, string> = {
+  "A+": "bg-status-passed",
+  A: "bg-grade-a",
+  B: "bg-grade-b",
+  C: "bg-grade-c",
+  D: "bg-grade-d",
+  F: "bg-grade-f",
+  P: "bg-grade-pass",
+  認: "bg-grade-pass",
+  履修中: "bg-status-enrolled",
+  未履修: "bg-grade-unregistered",
+};
+
+/** @param props 成績と表示設定
+ * @returns 評価に応じたバッジ */
 const GradeBadge: Component<{
   grade: string;
   showGrades: boolean;
@@ -303,19 +338,6 @@ const GradeBadge: Component<{
   isInProgress?: boolean;
   isUnregistered?: boolean;
 }> = (props) => {
-  const gradeClasses: Record<string, string> = {
-    "A+": "bg-status-passed",
-    A: "bg-grade-a",
-    B: "bg-grade-b",
-    C: "bg-grade-c",
-    D: "bg-grade-d",
-    F: "bg-grade-f",
-    P: "bg-grade-pass",
-    認: "bg-grade-pass",
-    履修中: "bg-status-enrolled",
-    未履修: "bg-grade-unregistered",
-  };
-
   const badgeInfo = createMemo(() => {
     const isFailedGrade = props.grade === "D" || props.grade === "F";
     let label = props.grade;

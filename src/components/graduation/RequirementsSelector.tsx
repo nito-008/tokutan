@@ -1,248 +1,130 @@
-import {
-  type Component,
-  createEffect,
-  createMemo,
-  createSignal,
-  onMount,
-  Show,
-  untrack,
-} from "solid-js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui/select";
+import { type Component, createEffect, createMemo, createSignal, onMount, Show } from "solid-js";
+import { OptionSelect } from "~/components/graduation/OptionSelect";
 import { updateSelectedRequirements } from "~/lib/db/profiles";
 import { getAllRequirements } from "~/lib/db/requirements";
-import {
-  type DepartmentOption,
-  findRequirement,
-  getAvailableDepartments,
-  getAvailableMajors,
-  getAvailableYears,
-  type MajorOption,
-  type YearOption,
-} from "~/lib/requirements/selector-utils";
-import { useAppState, useAppStateActions } from "~/stores/appState";
+import { createRequirementSelection } from "~/lib/requirements/use-requirement-selection";
+import { useAppStateActions } from "~/stores/appState";
 import type { GraduationRequirements } from "~/types";
 
+/** @returns 保存済みの卒業要件を切り替える選択欄 */
 export const RequirementsSelector: Component = () => {
-  const appState = useAppState();
-  const { selectRequirements } = useAppStateActions();
-  const [requirements, setRequirements] = createSignal<GraduationRequirements[]>([]);
-  const [isLoading, setIsLoading] = createSignal(true);
-
-  const [selectedYear, setSelectedYear] = createSignal<number | undefined>();
-  const [selectedDepartment, setSelectedDepartment] = createSignal<string | undefined>();
-  const [selectedMajor, setSelectedMajor] = createSignal<string | null | undefined>();
-  const [selectedRequirementId, setSelectedRequirementId] = createSignal<string | undefined>();
-
-  let selectionChangeSeq = 0;
-
-  onMount(async () => {
-    try {
-      const allReqs = await getAllRequirements();
-      setRequirements(allReqs);
-
-      // 初期値を設定（1回のみ）
-      const currentReq = appState()?.requirements;
-      if (currentReq) {
-        setSelectedYear(currentReq.year);
-        setSelectedDepartment(currentReq.department);
-        setSelectedMajor(currentReq.major ?? null);
-        setSelectedRequirementId(currentReq.id);
-      }
-    } catch (error) {
-      console.error("Failed to load requirements:", error);
-    } finally {
-      setIsLoading(false);
-    }
+  const { appState, selectRequirements } = useAppStateActions();
+  const [fallback, setFallback] = createSignal<GraduationRequirements[]>([]);
+  const [isLoading, setIsLoading] = createSignal(!appState()?.availableRequirements);
+  // 復元前に空の選択欄を作ると、後続のダイアログとARIA参照用IDの発行順が入れ替わる。
+  const [restored, setRestored] = createSignal(false);
+  const current = createMemo(() => appState()?.requirements);
+  const available = createMemo(() => appState()?.availableRequirements ?? fallback());
+  const requirements = createMemo(() => {
+    const list = available();
+    const selected = current();
+    return selected && !list.some((req) => req.id === selected.id) ? [...list, selected] : list;
   });
 
-  createEffect(() => {
-    const currentReq = appState()?.requirements;
-    if (!currentReq) return;
+  let saves = Promise.resolve();
+  let revision = 0;
+  let isCommitting = false;
+  const {
+    selectedYear,
+    selectedDepartment,
+    yearOptions,
+    departmentOptions,
+    majorOptions,
+    showMajorSelect,
+    selectedYearOption,
+    selectedDepartmentOption,
+    selectedMajorOption,
+    restore,
+    handleYearChange,
+    handleDepartmentChange,
+    handleMajorChange,
+  } = createRequirementSelection(requirements, saveSelection);
 
-    setRequirements((prev) => {
-      const exists = prev.some((req) => req.id === currentReq.id);
-      if (exists) return prev;
-      return [...prev, currentReq];
+  if (isLoading())
+    onMount(async () => {
+      try {
+        if (!appState()?.availableRequirements) setFallback(await getAllRequirements());
+      } catch (error) {
+        console.error("Failed to load requirements:", error);
+      } finally {
+        setIsLoading(false);
+      }
     });
 
-    if (currentReq.id === untrack(selectedRequirementId)) return;
-
-    setSelectedYear(currentReq.year);
-    setSelectedDepartment(currentReq.department);
-    setSelectedMajor(currentReq.major ?? null);
-    setSelectedRequirementId(currentReq.id);
+  createEffect(() => {
+    const selected = current();
+    if (!isCommitting) restore(selected);
+    setRestored(true);
   });
 
-  const yearOptions = createMemo(() => getAvailableYears(requirements()));
-
-  const departmentOptions = createMemo(() => {
-    const year = selectedYear();
-    if (!year) return [];
-    return getAvailableDepartments(requirements(), year);
-  });
-
-  const majorOptions = createMemo(() => {
-    const year = selectedYear();
-    const dept = selectedDepartment();
-    if (!year || !dept) return [];
-    return getAvailableMajors(requirements(), year, dept);
-  });
-
-  const showMajorSelect = createMemo(() => majorOptions().length > 0);
-
-  const updateRequirementsSelection = async (
-    year: number,
-    department: string,
-    major: string | null,
-    seq: number,
-  ) => {
-    const req = findRequirement(requirements(), year, department, major);
-    if (!req) return;
-
+  /** @param requirement 選択が完了した要件。未確定の操作でも以前の復元を無効にする */
+  function saveSelection(requirement?: GraduationRequirements): void {
+    const request = ++revision;
     const profile = appState()?.profile;
-    if (!profile) return;
-
-    try {
-      await updateSelectedRequirements(profile.id, req.id);
-      if (seq !== selectionChangeSeq) return;
-      setSelectedRequirementId(req.id);
-      selectRequirements(req);
-    } catch (error) {
-      console.error("Failed to update selected requirements:", error);
-    }
-  };
-
-  const handleYearChange = (option: YearOption | null) => {
-    selectionChangeSeq += 1;
-    const year = option?.value;
-    setSelectedYear(year);
-    setSelectedDepartment(undefined);
-    setSelectedMajor(undefined);
-    setSelectedRequirementId(undefined);
-  };
-
-  const handleDepartmentChange = async (option: DepartmentOption | null) => {
-    selectionChangeSeq += 1;
-    const seq = selectionChangeSeq;
-    const dept = option?.value;
-    const year = selectedYear();
-    setSelectedDepartment(dept);
-    setSelectedMajor(undefined);
-    setSelectedRequirementId(undefined);
-
-    if (!dept || year === undefined) return;
-
-    const majors = getAvailableMajors(requirements(), year, dept);
-
-    if (majors.length === 0) {
-      await updateRequirementsSelection(year, dept, null, seq);
-    } else if (majors.length === 1) {
-      setSelectedMajor(majors[0].value);
-      await updateRequirementsSelection(year, dept, majors[0].value, seq);
-    }
-  };
-
-  const handleMajorChange = async (option: MajorOption | null) => {
-    selectionChangeSeq += 1;
-    const seq = selectionChangeSeq;
-    const year = selectedYear();
-    const department = selectedDepartment();
-    const major = option?.value ?? null;
-    setSelectedMajor(major);
-    setSelectedRequirementId(undefined);
-
-    if (year !== undefined && department) {
-      await updateRequirementsSelection(year, department, major, seq);
-    }
-  };
-
-  const selectedYearOption = createMemo(() =>
-    yearOptions().find((o) => o.value === selectedYear()),
-  );
-
-  const selectedDepartmentOption = createMemo(() =>
-    departmentOptions().find((o) => o.value === selectedDepartment()),
-  );
-
-  const selectedMajorOption = createMemo(() =>
-    majorOptions().find((o) => o.value === selectedMajor()),
-  );
+    if (!requirement || !profile) return;
+    saves = saves.then(async () => {
+      if (request !== revision || appState()?.profile.id !== profile.id) return;
+      try {
+        const updatedAt = await updateSelectedRequirements(profile.id, requirement.id);
+        if (appState()?.profile.id !== profile.id) return;
+        // 保存中に次の選択が始まっていても、失敗時の復元先は直近の保存内容にする。
+        isCommitting = true;
+        try {
+          selectRequirements(requirement, updatedAt);
+        } finally {
+          isCommitting = false;
+        }
+      } catch (error) {
+        if (request === revision) restore(current());
+        console.error("Failed to update selected requirements:", error);
+      }
+    });
+  }
 
   return (
     <Show
       when={!isLoading()}
       fallback={<div class="h-control w-full animate-pulse bg-muted rounded-lg lg:flex-1" />}
     >
-      <div class="flex w-full min-w-0 flex-col gap-4 lg:flex-1 lg:flex-row">
-        <div class="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row">
-          <Select
-            class="w-full sm:w-40 sm:shrink-0"
-            value={selectedYearOption()}
-            onChange={handleYearChange}
-            options={yearOptions()}
-            optionValue="value"
-            placeholder="入学年度を選択"
-            itemComponent={(selectProps) => (
-              <SelectItem item={selectProps.item}>{selectProps.item.rawValue.label}</SelectItem>
-            )}
-          >
-            <SelectTrigger aria-label="入学年度" title={selectedYearOption()?.label}>
-              <SelectValue<YearOption>>
-                {(state) => state.selectedOption()?.label || "入学年度を選択"}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent />
-          </Select>
+      <Show when={restored()}>
+        <div class="flex w-full min-w-0 flex-col gap-4 lg:flex-1 lg:flex-row">
+          <div class="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row">
+            <OptionSelect
+              class="w-full sm:w-40 sm:shrink-0"
+              value={selectedYearOption()}
+              onChange={handleYearChange}
+              options={yearOptions()}
+              placeholder="入学年度を選択"
+              ariaLabel="入学年度"
+              title={selectedYearOption()?.label}
+            />
 
-          <Show when={selectedYear()}>
-            <Select
-              class="w-full min-w-0 sm:flex-2"
-              value={selectedDepartmentOption()}
-              onChange={handleDepartmentChange}
-              options={departmentOptions()}
-              optionValue="value"
-              placeholder="学類を選択"
-              itemComponent={(selectProps) => (
-                <SelectItem item={selectProps.item}>{selectProps.item.rawValue.label}</SelectItem>
-              )}
-            >
-              <SelectTrigger aria-label="学類" title={selectedDepartmentOption()?.label}>
-                <SelectValue<DepartmentOption>>
-                  {(state) => state.selectedOption()?.label || "学類を選択"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent />
-            </Select>
-          </Show>
+            <Show when={selectedYear()}>
+              <OptionSelect
+                class="w-full min-w-0 sm:flex-2"
+                value={selectedDepartmentOption()}
+                onChange={handleDepartmentChange}
+                options={departmentOptions()}
+                placeholder="学類を選択"
+                ariaLabel="学類"
+                title={selectedDepartmentOption()?.label}
+              />
+            </Show>
 
-          <Show when={selectedDepartment() && showMajorSelect()}>
-            <Select
-              class="w-full min-w-0 sm:flex-3"
-              value={selectedMajorOption()}
-              onChange={handleMajorChange}
-              options={majorOptions()}
-              optionValue="value"
-              placeholder="専攻を選択"
-              itemComponent={(selectProps) => (
-                <SelectItem item={selectProps.item}>{selectProps.item.rawValue.label}</SelectItem>
-              )}
-            >
-              <SelectTrigger aria-label="専攻" title={selectedMajorOption()?.label}>
-                <SelectValue<MajorOption>>
-                  {(state) => state.selectedOption()?.label || "専攻を選択"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent />
-            </Select>
-          </Show>
+            <Show when={selectedDepartment() && showMajorSelect()}>
+              <OptionSelect
+                class="w-full min-w-0 sm:flex-3"
+                value={selectedMajorOption()}
+                onChange={handleMajorChange}
+                options={majorOptions()}
+                placeholder="専攻を選択"
+                ariaLabel="専攻"
+                title={selectedMajorOption()?.label}
+              />
+            </Show>
+          </div>
         </div>
-      </div>
+      </Show>
     </Show>
   );
 };

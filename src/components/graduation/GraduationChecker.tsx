@@ -1,6 +1,7 @@
 import {
   type Component,
   createEffect,
+  createMemo,
   createSignal,
   lazy,
   onCleanup,
@@ -16,6 +17,7 @@ import type { RequirementStatus } from "~/types";
 
 const GraduationDetails = lazy(() => import("./GraduationDetails"));
 
+/** @returns 選択中の卒業要件と履修記録の判定画面 */
 export const GraduationChecker: Component = () => {
   const appState = useAppState();
   const [assessment, setAssessment] = createSignal<{
@@ -25,10 +27,12 @@ export const GraduationChecker: Component = () => {
   const [failed, setFailed] = createSignal(false);
   const [showGrades, setShowGrades] = createSignal(false);
 
+  const selectedRequirements = createMemo(() => appState()?.requirements ?? null);
+  const currentEnrollment = createMemo(() => appState()?.enrollment ?? null);
+
   createEffect(() => {
-    const state = appState();
-    const requirements = state?.requirements;
-    const enrollment = state?.enrollment;
+    const requirements = selectedRequirements();
+    const enrollment = currentEnrollment();
 
     setAssessment(undefined);
     setFailed(false);
@@ -59,7 +63,7 @@ export const GraduationChecker: Component = () => {
 
   return (
     <div class="space-y-6">
-      <Show when={appState()?.enrollment && appState()?.requirements}>
+      <Show when={currentEnrollment() && selectedRequirements()}>
         <Show
           when={assessment()}
           keyed

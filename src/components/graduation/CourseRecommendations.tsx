@@ -1,9 +1,19 @@
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import BookOpen from "lucide-solid/icons/book-open";
 import ChevronDown from "lucide-solid/icons/chevron-down";
-import { type Component, createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
+import {
+  type Component,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  Show,
+} from "solid-js";
 import type {
   RecommendationInput,
+  RecommendationRequest,
   Recommendations,
 } from "~/lib/requirements/recommendations.worker";
 import { CourseRow } from "./CourseRow";
@@ -13,14 +23,35 @@ interface CourseRecommendationsProps {
   showInProgress: boolean;
 }
 
+type WorkerResponse =
+  | { type: "result"; requestId: number; sections: Recommendations }
+  | { type: "error"; requestId: number; message: string };
+
+/**
+ * @param props 履修候補の計算入力と履修中科目の表示設定
+ * @returns 開いたときに候補を計算する一覧
+ */
 export const CourseRecommendations: Component<CourseRecommendationsProps> = (props) => {
   const [results, setResults] = createSignal<Recommendations>();
   const [failed, setFailed] = createSignal(false);
-  const year = () => Math.max(...Object.keys(props.input.catalog).map(Number));
+  const cache = new WeakMap<RecommendationInput, Recommendations>();
+  const year = createMemo(() => {
+    const years = Object.keys(props.input.catalog).map(Number).filter(Number.isFinite);
+    return years.length ? Math.max(...years) : undefined;
+  });
   let details: HTMLDetailsElement | undefined;
   let worker: Worker | undefined;
 
+  let catalog: RecommendationInput["catalog"] | undefined;
+  let master: RecommendationInput["master"] | undefined;
+  let sequence = 0;
+  let pending: number | undefined;
+
+  /** 計算を終了して配布データへの参照を解放する。 */
   const stop = () => {
+    pending = undefined;
+    catalog = undefined;
+    master = undefined;
     if (!worker) return;
     worker.onmessage = worker.onerror = worker.onmessageerror = null;
     worker.terminate();
@@ -32,37 +63,61 @@ export const CourseRecommendations: Component<CourseRecommendationsProps> = (pro
     setFailed(true);
   };
 
+  /** @param event Workerから返された計算結果またはエラー */
+  function receive(event: MessageEvent<WorkerResponse>): void {
+    const { data } = event;
+    if (data.requestId !== pending) return;
+    pending = undefined;
+    if (data.type === "error") fail();
+    else {
+      cache.set(props.input, data.sections);
+      setResults(data.sections);
+    }
+  }
+
+  /** 開いている一覧の未取得の候補を要求する。 */
   const search = () => {
-    if (worker || results()) return;
+    if (pending !== undefined || results()) return;
     setFailed(false);
     try {
-      worker = new Worker(
-        new URL("../../lib/requirements/recommendations.worker.ts", import.meta.url),
-        {
-          type: "module",
-        },
-      );
-      worker.onmessage = ({ data }: MessageEvent<Recommendations>) => {
-        stop();
-        setResults(data);
-      };
-      worker.onerror = fail;
-      worker.onmessageerror = fail;
-      worker.postMessage(props.input);
+      if (!worker) {
+        worker = new Worker(
+          new URL("../../lib/requirements/recommendations.worker.ts", import.meta.url),
+          { type: "module" },
+        );
+        worker.onmessage = receive;
+        worker.onerror = fail;
+        worker.onmessageerror = fail;
+      }
+      const input = props.input;
+      if (catalog !== input.catalog || master !== input.master) {
+        catalog = input.catalog;
+        master = input.master;
+        worker.postMessage({ type: "init", kdb: catalog, master } satisfies RecommendationRequest);
+      }
+      pending = ++sequence;
+      worker.postMessage({
+        type: "compute",
+        requestId: pending,
+        requirements: input.requirements,
+        records: input.records,
+      } satisfies RecommendationRequest);
     } catch {
       fail();
     }
   };
 
+  onCleanup(stop);
   createEffect(
     on(
       () => props.input,
-      () => {
-        onCleanup(stop);
-        setResults(undefined);
+      (input) => {
+        pending = undefined;
+        setResults(cache.get(input));
         setFailed(false);
         if (details?.open) search();
       },
+      { defer: true },
     ),
   );
 

@@ -1,4 +1,5 @@
 import { type Component, createMemo, type JSX, Show } from "solid-js";
+import type { MatchedCourse } from "~/types";
 import { Dynamic } from "solid-js/web";
 import {
   creditShortage,
@@ -14,14 +15,17 @@ import { PendingCredits } from "./PendingCredits";
 interface CreditLineProps {
   label: string;
   credits: Credits;
+  reviewCourses?: MatchedCourse[];
   labelIcon?: JSX.Element;
   labelSuffix?: JSX.Element;
   triggerId?: string;
 }
 
+/** @param props 単位の集計と任意の要確認科目
+ * @returns 必要単位と不足分の表示行 */
 export const CreditLine: Component<CreditLineProps> = (props) => {
   const icon = createMemo(() => props.labelIcon);
-  const courses = createMemo(() => reviewCourses(props.credits));
+  const courses = createMemo(() => props.reviewCourses ?? reviewCourses(props.credits));
   const remaining = createMemo(() => requirementShortage(props.credits));
   const warning = () => {
     if (remaining() > 0) return `あと${remaining()}単位`;

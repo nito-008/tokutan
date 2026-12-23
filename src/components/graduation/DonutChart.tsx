@@ -6,7 +6,7 @@ import {
   Legend,
   Tooltip,
 } from "chart.js";
-import { type Component, createEffect, onCleanup, onMount, Show } from "solid-js";
+import { type Component, createEffect, onCleanup, Show } from "solid-js";
 import { formatCreditPercentage } from "~/lib/requirements/credits";
 import { effectiveCredits } from "~/lib/requirements/display";
 import { cn } from "~/lib/utils";
@@ -107,11 +107,12 @@ export function chartSegmentStyle(segment: ChartSegment) {
 
 /**
  * @param canvas 円グラフのキャンバス
+ * @param scale 斜線の描画倍率
  * @returns 履修中部分の斜線パターン
  */
-function createStripePattern(canvas: HTMLCanvasElement): CanvasPattern | string {
+function createStripePattern(canvas: HTMLCanvasElement, scale: number): CanvasPattern | string {
   const tile = canvas.ownerDocument.createElement("canvas");
-  const scale = Math.ceil(window.devicePixelRatio);
+
   tile.width = stripePeriod * scale;
   tile.height = 1;
   const context = tile.getContext("2d");
@@ -128,63 +129,71 @@ function createStripePattern(canvas: HTMLCanvasElement): CanvasPattern | string 
   return pattern ?? pendingColor;
 }
 
+/**
+ * @param props 単位数と内訳
+ * @returns 卒業要件の達成率を示す円グラフ
+ */
 export const DonutChart: Component<DonutChartProps> = (props) => {
   let canvasRef: HTMLCanvasElement | undefined;
-  let chartInstance: Chart | null = null;
+  let chartInstance: Chart<"doughnut"> | null = null;
 
-  const getChartConfig = (): ChartConfiguration<"doughnut"> => {
-    return {
-      type: "doughnut",
-      data: {
-        labels: props.segments.map((segment) => segment.label),
-        datasets: [
-          {
-            data: props.segments.map((segment) => segment.credits),
-            backgroundColor: props.segments.map((segment) =>
-              segment.striped && canvasRef ? createStripePattern(canvasRef) : segment.color,
-            ),
-            borderWidth: 0,
-            hoverOffset: 4,
-          },
-        ],
+  const patterns = new Map<number, CanvasPattern | string>();
+  /** @param canvas 描画先
+   * @returns 現在の倍率に対応する斜線 */
+  function stripe(canvas: HTMLCanvasElement) {
+    const scale = Math.max(1, Math.ceil(window.devicePixelRatio || 1));
+    const cached = patterns.get(scale);
+    if (cached) return cached;
+    const pattern = createStripePattern(canvas, scale);
+    patterns.set(scale, pattern);
+    return pattern;
+  }
+  /** @returns 現在の単位数と区分に対応する描画データ */
+  const buildChartData = (): ChartConfiguration<"doughnut">["data"] => ({
+    labels: props.segments.map((segment) => segment.label),
+    datasets: [
+      {
+        data: props.segments.map((segment) => segment.credits),
+        backgroundColor: props.segments.map((segment) =>
+          segment.striped && canvasRef ? stripe(canvasRef) : segment.color,
+        ),
+        borderWidth: 0,
+        hoverOffset: 4,
       },
-      options: {
-        responsive: true,
-        maintainAspectRatio: true,
-        cutout: "70%",
-        plugins: {
-          legend: {
-            display: false,
-          },
-          tooltip: {
-            callbacks: {
-              label: (context) => {
-                const segment = props.segments[context.dataIndex];
-                return `${segment.label}: ${chartSegmentCredits(segment)}単位`;
-              },
-            },
+    ],
+  });
+  const options: ChartConfiguration<"doughnut">["options"] = {
+    responsive: true,
+    maintainAspectRatio: true,
+    cutout: "70%",
+    plugins: {
+      legend: {
+        display: false,
+      },
+      tooltip: {
+        callbacks: {
+          label: (context) => {
+            const segment = props.segments[context.dataIndex];
+            return `${segment.label}: ${chartSegmentCredits(segment)}単位`;
           },
         },
       },
-    };
+    },
   };
-
-  onMount(() => {
-    if (canvasRef) {
-      chartInstance = new Chart(canvasRef, getChartConfig());
-    }
-  });
-
   createEffect(() => {
-    if (chartInstance) {
-      const config = getChartConfig();
-      chartInstance.data = config.data;
-      chartInstance.update();
+    if (!canvasRef) return;
+
+    if (!chartInstance) {
+      chartInstance = new Chart(canvasRef, { type: "doughnut", data: buildChartData(), options });
+      return;
     }
+    chartInstance.data = buildChartData();
+    chartInstance.update();
   });
 
   onCleanup(() => {
     chartInstance?.destroy();
+    chartInstance = null;
   });
 
   const percentage = () =>

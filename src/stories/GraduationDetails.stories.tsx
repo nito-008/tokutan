@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import GraduationDetails from "~/components/graduation/GraduationDetails";
 import { calculateRequirementStatus } from "~/lib/calculator/requirements";
 import { getCourseTypeMaster } from "~/lib/db/courseTypeMaster";
-import { fetchKdb } from "~/lib/db/kdb";
+import { fetchKdb, fetchDistributedJson } from "~/lib/db/kdb";
 import type { GraduationRequirements } from "~/types";
 import { type Major, majorLabels, type Scenario, scenarioRecords } from "./enrollments";
 
@@ -20,13 +20,8 @@ function loadData(signal: AbortSignal) {
  * @param signal 主専攻の変更や画面遷移で取得を中断するシグナル
  * @returns 選択した主専攻の2024年度入学者向け卒業要件
  */
-async function loadRequirement(major: Major, signal: AbortSignal): Promise<GraduationRequirements> {
-  const response = await fetch(`/data/requirements/2024-${major}.json`, {
-    cache: "no-store",
-    signal,
-  });
-  if (!response.ok) throw new Error(`Failed to fetch requirements: ${response.status}`);
-  return response.json();
+function loadRequirement(major: Major, signal: AbortSignal): Promise<GraduationRequirements> {
+  return fetchDistributedJson(`/data/requirements/2024-${major}.json`, "requirements", signal);
 }
 
 /**

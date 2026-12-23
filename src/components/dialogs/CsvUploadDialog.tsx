@@ -4,20 +4,16 @@ import Loader from "lucide-solid/icons/loader";
 import { type Component, createSignal, Show } from "solid-js";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { importTwinsData } from "~/lib/db/enrollment";
-import { getActiveProfile } from "~/lib/db/profiles";
-import {
-  parseTwinsCsv,
-  type ValidationResult,
-  validateTwinsCourses,
-} from "~/lib/parsers/twins-csv";
+import { parseTwinsCsvDetailed, validateTwinsCourses } from "~/lib/parsers/twins-csv";
 import { cn } from "~/lib/utils";
 import { useAppStateActions } from "~/stores/appState";
 import type { TwinsCourse } from "~/types";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 
+/** @returns TWINSの成績を取り込むダイアログ */
 export const CsvUploadDialog: Component = () => {
-  const { updateEnrollment } = useAppStateActions();
+  const { appState, updateEnrollment } = useAppStateActions();
 
   const [isDragging, setIsDragging] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -25,8 +21,13 @@ export const CsvUploadDialog: Component = () => {
 
   let fileInputRef: HTMLInputElement | undefined;
 
+  /**
+   * @param file 選択された成績CSV
+   * @returns 検証と保存の完了
+   */
   const handleFile = async (file: File) => {
-    if (!file.name.endsWith(".csv")) {
+    if (isLoading()) return;
+    if (!file.name.toLowerCase().endsWith(".csv")) {
       setError("CSVファイルを選択してください");
       return;
     }
@@ -36,15 +37,19 @@ export const CsvUploadDialog: Component = () => {
 
     try {
       const content = await file.text();
-      const courses = parseTwinsCsv(content);
-      const validation = validateTwinsCourses(courses);
+      const { courses, rowErrors } = parseTwinsCsvDetailed(content);
+      const validation = validateTwinsCourses(courses, rowErrors);
 
+      if (!validation.isValid) {
+        setError(validation.errors[0]);
+        return;
+      }
       if (courses.length === 0) {
         setError("有効なデータが見つかりませんでした");
         return;
       }
 
-      onDataLoaded(courses, validation);
+      await onDataLoaded(courses);
     } catch (e) {
       setError(e instanceof Error ? e.message : "ファイルの読み込みに失敗しました");
     } finally {
@@ -69,32 +74,38 @@ export const CsvUploadDialog: Component = () => {
     setIsDragging(false);
   };
 
+  /** 読み込み中の重複選択を防ぐ。 */
   const handleClick = () => {
+    if (isLoading()) return;
     fileInputRef?.click();
   };
 
+  /** @param e 成績ファイルの選択イベント */
   const handleFileInput = (e: Event) => {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = "";
     if (file) handleFile(file);
   };
 
   const [isUploaderOpen, setIsUploaderOpen] = createSignal(false);
 
-  const onDataLoaded = async (courses: TwinsCourse[], _validation: ValidationResult) => {
-    const profile = await getActiveProfile();
-    if (!profile) return;
+  /**
+   * @param courses 検証済みの履修科目
+   * @returns 成績の保存と画面への反映完了
+   */
+  const onDataLoaded = async (courses: TwinsCourse[]) => {
+    const profile = appState()?.profile;
+    if (!profile) throw new Error("プロファイルが見つかりませんでした");
 
     const enrollment = await importTwinsData(profile.id, courses);
     updateEnrollment(enrollment);
     setIsUploaderOpen(false);
   };
 
-  const handleReupload = () => {
-    setIsUploaderOpen(true);
-  };
-
+  /** @param open 成績選択ダイアログの開閉状態 */
   const handleUploaderOpenChange = (open: boolean) => {
+    if (open) setError(null);
     setIsUploaderOpen(open);
   };
 
@@ -104,7 +115,7 @@ export const CsvUploadDialog: Component = () => {
         variant="outline"
         size="lg"
         class="w-full lg:w-auto lg:shrink-0"
-        onClick={handleReupload}
+        onClick={() => handleUploaderOpenChange(true)}
       >
         <FilePlusCorner />
         <span>成績データを選択</span>

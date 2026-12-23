@@ -30,11 +30,21 @@ interface GraduationDetailsProps {
   onShowGradesChange: (showGrades: boolean) => void;
 }
 
+/**
+ * @param props 判定入力と結果、成績表示の設定
+ * @returns 卒業要件の達成状況と内訳
+ */
 const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
   const [showInProgress, setShowInProgress] = createSignal(true);
-  const assessment = createMemo(() => displayAssessment(props, showInProgress()));
+  const assessments = createMemo(() => {
+    const full = { input: props.input, status: props.status };
+    let excluded: ReturnType<typeof displayAssessment> | undefined;
+    return (include: boolean) => (include ? full : (excluded ??= displayAssessment(full, false)));
+  });
+  const assessment = createMemo(() => assessments()(showInProgress()));
   const status = () => assessment().status;
   const summary = createMemo(() => graduationSummary(status()));
+  const courses = createMemo(() => status().categoryStatuses.flatMap(reviewCourses));
   const chart = createMemo(() => graduationChartData(status()));
 
   return (
@@ -46,10 +56,7 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
               <Match when={summary().eligible}>
                 <span class="font-keifont">そつぎょう！</span>
                 <Show when={status().isProvisionallyEligible}>
-                  <ReviewPopover
-                    label="そつぎょう！"
-                    courses={status().categoryStatuses.flatMap(reviewCourses)}
-                  />
+                  <ReviewPopover label="そつぎょう！" courses={courses()} />
                 </Show>
               </Match>
               <Match when={summary().projected}>

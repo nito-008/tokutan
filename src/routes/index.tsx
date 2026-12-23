@@ -7,9 +7,10 @@ import { RequirementsSelector } from "~/components/graduation/RequirementsSelect
 import { Footer } from "~/components/layout/Footer";
 import { Header } from "~/components/layout/Header";
 import { Alert, AlertDescription } from "~/components/ui/alert";
-import { type AppState, initializeApp } from "~/lib/init";
-import { AppStateProvider } from "~/stores/appState";
+import { initializeApp } from "~/lib/init";
+import { type AppState, AppStateProvider, refreshAvailableRequirements } from "~/stores/appState";
 
+/** @returns アプリの初期状態を共有するホーム画面 */
 const Home: Component = () => {
   const [isLoading, setIsLoading] = createSignal(true);
   const [appState, setAppState] = createSignal<AppState | null>(null);
@@ -26,11 +27,8 @@ const Home: Component = () => {
     }
   });
 
-  const handleImportComplete = async () => {
-    // Reload app state after import.
-    const state = await initializeApp();
-    setAppState(state);
-  };
+  /** @returns インポートした要件が選択肢に反映されるまでの処理 */
+  const handleImportComplete = () => refreshAvailableRequirements(setAppState);
 
   return (
     <AppStateProvider state={appState} setState={setAppState}>

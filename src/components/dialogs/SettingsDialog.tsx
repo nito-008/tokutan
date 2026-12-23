@@ -1,95 +1,76 @@
-import { type Component, createEffect, createMemo, createSignal, Show } from "solid-js";
+import { type Component, createEffect, createMemo, createSignal, on, Show } from "solid-js";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "~/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui/select";
-import { exportRequirementsAndDownload } from "~/lib/db/export";
+import { OptionSelect } from "~/components/graduation/OptionSelect";
+import { downloadRequirementsObject } from "~/lib/db/export";
 import { importRequirements } from "~/lib/db/import";
 import { getAllRequirements } from "~/lib/db/requirements";
+import { createRequirementSelection } from "~/lib/requirements/use-requirement-selection";
 import {
-  type DepartmentOption,
-  findRequirement,
-  getAvailableDepartments,
-  getAvailableMajors,
-  getAvailableYears,
-  type MajorOption,
-  type YearOption,
-} from "~/lib/requirements/selector-utils";
+  useOptionalAppState,
+  useOptionalAppStateSetter,
+  refreshAvailableRequirements,
+} from "~/stores/appState";
 import type { GraduationRequirements } from "~/types";
 
 interface SettingsDialogProps {
   open: boolean;
   onClose: () => void;
-  onImportComplete: () => void;
+  onImportComplete: () => void | Promise<void>;
 }
 
+/**
+ * @param props 開閉状態と閉じる操作、インポート後の処理
+ * @returns 卒業要件の設定ダイアログ
+ */
 export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
   const [isImporting, setIsImporting] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  const [isExporting, setIsExporting] = createSignal(false);
-  const [requirements, setRequirements] = createSignal<GraduationRequirements[]>([]);
-
-  const [exportYear, setExportYear] = createSignal<number | undefined>();
-  const [exportDepartment, setExportDepartment] = createSignal<string | undefined>();
-  const [exportMajor, setExportMajor] = createSignal<string | null | undefined>();
+  const setAppState = useOptionalAppStateSetter();
+  const appState = useOptionalAppState();
+  const [fallback, setFallback] = createSignal<GraduationRequirements[]>([]);
+  const requirements = createMemo(() => appState?.()?.availableRequirements ?? fallback());
+  const {
+    selectedYear: exportYear,
+    selectedDepartment: exportDepartment,
+    yearOptions: exportYearOptions,
+    departmentOptions: exportDepartmentOptions,
+    majorOptions: exportMajorOptions,
+    showMajorSelect: showExportMajorSelect,
+    selectedRequirement: selectedExportRequirement,
+    selectedYearOption: selectedExportYearOption,
+    selectedDepartmentOption: selectedExportDepartmentOption,
+    selectedMajorOption: selectedExportMajorOption,
+    restore,
+    handleYearChange: handleExportYearChange,
+    handleDepartmentChange: handleExportDepartmentChange,
+    handleMajorChange: handleExportMajorChange,
+  } = createRequirementSelection(requirements);
 
   let fileInputRef: HTMLInputElement | undefined;
+  let loadId = 0;
 
-  const loadRequirements = async () => {
-    const reqs = await getAllRequirements();
-    setRequirements(reqs);
-  };
+  /** @returns 一覧が共有されていない場合の読み込み完了 */
+  async function loadFallback(): Promise<void> {
+    if (appState?.()?.availableRequirements) return;
+    const id = ++loadId;
+    const list = await getAllRequirements();
+    if (id === loadId) setFallback(list);
+  }
 
-  createEffect(() => {
-    if (!props.open) return;
-    setError(null);
-    setExportYear(undefined);
-    setExportDepartment(undefined);
-    setExportMajor(undefined);
-    void loadRequirements();
-  });
-
-  const exportYearOptions = createMemo(() => getAvailableYears(requirements()));
-
-  const exportDepartmentOptions = createMemo(() => {
-    const year = exportYear();
-    if (!year) return [];
-    return getAvailableDepartments(requirements(), year);
-  });
-
-  const exportMajorOptions = createMemo(() => {
-    const year = exportYear();
-    const dept = exportDepartment();
-    if (!year || !dept) return [];
-    return getAvailableMajors(requirements(), year, dept);
-  });
-
-  const showExportMajorSelect = createMemo(() => exportMajorOptions().length > 0);
-
-  const selectedExportRequirement = createMemo(() => {
-    const year = exportYear();
-    const dept = exportDepartment();
-    if (!year || !dept) return undefined;
-    if (showExportMajorSelect() && exportMajor() === undefined) return undefined;
-    return findRequirement(requirements(), year, dept, exportMajor() ?? null);
-  });
-
-  const selectedExportYearOption = createMemo(() =>
-    exportYearOptions().find((o) => o.value === exportYear()),
-  );
-
-  const selectedExportDepartmentOption = createMemo(() =>
-    exportDepartmentOptions().find((o) => o.value === exportDepartment()),
-  );
-
-  const selectedExportMajorOption = createMemo(() =>
-    exportMajorOptions().find((o) => o.value === exportMajor()),
+  createEffect(
+    on(
+      () => props.open,
+      (open) => {
+        if (!open) return;
+        setError(null);
+        restore();
+        void (setAppState ? refreshAvailableRequirements(setAppState) : loadFallback()).catch(
+          (error) => console.error("Failed to load requirements:", error),
+        );
+      },
+    ),
   );
 
   const handleOpenChange = (open: boolean) => {
@@ -102,6 +83,10 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
     fileInputRef?.click();
   };
 
+  /**
+   * @param e 要件ファイルの選択イベント
+   * @returns インポートと選択肢の更新完了
+   */
   const handleFileChange = async (e: Event) => {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -112,8 +97,8 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
 
     try {
       await importRequirements(file);
-      await loadRequirements();
-      props.onImportComplete();
+      await props.onImportComplete();
+      await loadFallback();
     } catch (err) {
       setError(err instanceof Error ? err.message : "インポートに失敗しました");
     } finally {
@@ -124,41 +109,15 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
     }
   };
 
-  const handleExportYearChange = (option: YearOption | null) => {
-    setExportYear(option?.value);
-    setExportDepartment(undefined);
-    setExportMajor(undefined);
-  };
-
-  const handleExportDepartmentChange = (option: DepartmentOption | null) => {
-    const dept = option?.value;
-    setExportDepartment(dept);
-    setExportMajor(undefined);
-
-    const year = exportYear();
-    if (dept && year) {
-      const majors = getAvailableMajors(requirements(), year, dept);
-      if (majors.length === 1) {
-        setExportMajor(majors[0].value);
-      }
-    }
-  };
-
-  const handleExportMajorChange = (option: MajorOption | null) => {
-    setExportMajor(option?.value ?? null);
-  };
-
-  const handleExportRequirements = async () => {
+  /** 選択済みの要件をファイルに書き出す。 */
+  const handleExportRequirements = () => {
     const req = selectedExportRequirement();
     if (!req) return;
 
-    setIsExporting(true);
     try {
-      await exportRequirementsAndDownload(req.id);
+      downloadRequirementsObject(req);
     } catch (error) {
       console.error("Export requirements failed:", error);
-    } finally {
-      setIsExporting(false);
     }
   };
 
@@ -206,77 +165,44 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
             ) : (
               <div class="min-w-0 space-y-4">
                 <div class="flex flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:max-w-full">
-                  <Select
+                  <OptionSelect
                     value={selectedExportYearOption()}
                     onChange={handleExportYearChange}
                     options={exportYearOptions()}
-                    optionValue="value"
                     placeholder="入学年度"
-                    itemComponent={(selectProps) => (
-                      <SelectItem item={selectProps.item}>
-                        {selectProps.item.rawValue.label}
-                      </SelectItem>
-                    )}
-                  >
-                    <SelectTrigger aria-label="入学年度" class="w-40 max-w-full">
-                      <SelectValue<YearOption>>
-                        {(state) => state.selectedOption()?.label || "入学年度"}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent />
-                  </Select>
+                    ariaLabel="入学年度"
+                    triggerClass="w-40 max-w-full"
+                  />
 
                   <Show when={exportYear()}>
-                    <Select
+                    <OptionSelect
                       value={selectedExportDepartmentOption()}
                       onChange={handleExportDepartmentChange}
                       options={exportDepartmentOptions()}
-                      optionValue="value"
                       placeholder="学類"
-                      itemComponent={(selectProps) => (
-                        <SelectItem item={selectProps.item}>
-                          {selectProps.item.rawValue.label}
-                        </SelectItem>
-                      )}
-                    >
-                      <SelectTrigger aria-label="学類" class="w-40 max-w-full">
-                        <SelectValue<DepartmentOption>>
-                          {(state) => state.selectedOption()?.label || "学類"}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent />
-                    </Select>
+                      ariaLabel="学類"
+                      triggerClass="w-40 max-w-full"
+                    />
                   </Show>
 
                   <Show when={exportDepartment() && showExportMajorSelect()}>
-                    <Select
+                    <OptionSelect
                       value={selectedExportMajorOption()}
                       onChange={handleExportMajorChange}
                       options={exportMajorOptions()}
-                      optionValue="value"
                       placeholder="専攻"
-                      itemComponent={(selectProps) => (
-                        <SelectItem item={selectProps.item}>
-                          {selectProps.item.rawValue.label}
-                        </SelectItem>
-                      )}
-                    >
-                      <SelectTrigger aria-label="専攻" class="w-64 max-w-full">
-                        <SelectValue<MajorOption>>
-                          {(state) => state.selectedOption()?.label || "専攻"}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent />
-                    </Select>
+                      ariaLabel="専攻"
+                      triggerClass="w-64 max-w-full"
+                    />
                   </Show>
                 </div>
 
                 <Button
                   variant="outline"
                   onClick={handleExportRequirements}
-                  disabled={isExporting() || !selectedExportRequirement()}
+                  disabled={!selectedExportRequirement()}
                 >
-                  {isExporting() ? "エクスポート中..." : "エクスポート"}
+                  エクスポート
                 </Button>
               </div>
             )}
