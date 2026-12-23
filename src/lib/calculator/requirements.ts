@@ -15,7 +15,8 @@ import { creditShortageAmount, isCreditSatisfied } from "../requirements/credits
 import {
   type Candidate,
   candidatesFor,
-  categoryLimits,
+  compareRecords,
+  normalizeName,
   compileGroup,
   latestYear,
   matchesIds,
@@ -73,34 +74,44 @@ function required(
   let bestEarned = 0,
     bestPending = 0;
   let route = previous?.route;
-  for (const { rule, included } of routes) {
+  for (const { rule, included, limits } of routes) {
     if (!target) break;
     if (!rule || (fixed.length && rule !== previous?.route)) continue;
-    const limits = categoryLimits(rule.maxCoursesPerCategory, included, excluded);
-    const candidates = ctx.records.filter((c) => {
-      if (ctx.used.has(c.id) || (!c.isPassed && !c.isInProgress)) return false;
-      if (limits) return limits.categoriesFor(c).length > 0;
-      return matchesIds(c, (id) => included.matchesId(c, id) && !excluded.matchesId(c, id));
-    });
-    if (rule === previous?.route) candidates.push(...pendingBefore);
-    const passed = selectCredits(
-      candidates.filter((c) => c.isPassed),
-      target,
-      (sum) => isCreditSatisfied(requiredCredits, allocated + sum),
-      limits,
-      fixed,
-    );
+    const completed: Candidate[] = [];
+    const ongoing: Candidate[] = [];
+    for (const c of ctx.records) {
+      if (ctx.used.has(c.id) || (!c.isPassed && !c.isInProgress)) continue;
+      if (
+        !(limits
+          ? limits.categoriesFor(c).length
+          : matchesIds(c, (id) => included.matchesId(c, id) && !excluded.matchesId(c, id)))
+      )
+        continue;
+      if (c.isPassed) completed.push(c);
+      if (c.isInProgress) ongoing.push(c);
+    }
+    if (rule === previous?.route) ongoing.push(...pendingBefore);
+    const passed = !completed.length
+      ? []
+      : selectCredits(
+          completed,
+          target,
+          (sum) => isCreditSatisfied(requiredCredits, allocated + sum),
+          limits,
+          fixed,
+        );
     const earned = totals(passed).earnedCredits;
     const needed = creditShortageAmount(allocated + earned, requiredCredits);
-    const pending = needed
-      ? selectCredits(
-          candidates.filter((c) => c.isInProgress),
-          needed,
-          (sum) => isCreditSatisfied(requiredCredits, allocated + earned + sum),
-          limits,
-          [...fixed, ...passed],
-        )
-      : [];
+    const pending =
+      needed && ongoing.length
+        ? selectCredits(
+            ongoing,
+            needed,
+            (sum) => isCreditSatisfied(requiredCredits, allocated + earned + sum),
+            limits,
+            [...fixed, ...passed],
+          )
+        : [];
     const inProgress = totals(pending).inProgressCredits;
     if (earned > bestEarned || (earned === bestEarned && inProgress > bestPending)) {
       best = [...passed, ...pending];
@@ -141,8 +152,7 @@ function electiveSlots(
     const budget = { maximum: sub.maxCredits ?? Infinity, minimum: sub.minCredits, allocated: 0 };
     return sub.groups.map((group) => {
       const { routes, excluded } = ctx.compiled.get(group)!;
-      const [{ included }] = routes;
-      const limits = categoryLimits(group.includeRules?.maxCoursesPerCategory, included, excluded);
+      const [{ included, limits }] = routes;
       const accepts = (c: Candidate) =>
         !ctx.used.has(c.id) &&
         (limits
@@ -172,10 +182,10 @@ function electivePools(slots: ReturnType<typeof electiveSlots>, records: Candida
     return { candidates, budget, status, limits };
   });
   // 条件の狭いグループから埋め、複数の区分に入る科目は後に残す。
-  pools.sort((a, b) => a.candidates.length - b.candidates.length);
+
   for (const pool of pools)
     pool.candidates.sort((a, b) => (choices.get(a.id) ?? 0) - (choices.get(b.id) ?? 0));
-  return pools;
+  return { pools, choices };
 }
 
 /**
@@ -193,7 +203,19 @@ function allocateElectives(
 ) {
   const eligible = records.filter((c) => (phase === "earned" ? c.isPassed : c.isInProgress));
   if (!eligible.length) return;
-  const pools = electivePools(slots, eligible);
+  distribute(electivePools(slots, eligible).pools, used, phase);
+}
+
+/** @param pools 算入枠ごとに優先順を確定した候補
+ * @param used 算入済みの記録
+ * @param phase 修得済みまたは履修中
+ * @returns 各枠の下限、区分の下限、残りの順で配分を反映する */
+function distribute(
+  pools: ReturnType<typeof electivePools>["pools"],
+  used: Set<string>,
+  phase: "earned" | "pending",
+) {
+  pools.sort((a, b) => a.candidates.length - b.candidates.length);
   for (const pass of ["group", "subcategory", "extra"]) {
     for (const { status, budget, candidates, limits } of pools) {
       const allocated = status.earnedCredits + status.inProgressCredits;
@@ -237,23 +259,35 @@ function allocateElectives(
 function summarize(
   sub: RequirementSubcategory,
   results: Map<RequirementGroup, GroupStatus>,
+  simulation: boolean,
 ): SubcategoryStatus {
   const groupStatuses = sub.groups.map((g) => {
     const status = results.get(g);
     if (!status) throw new Error("判定結果のないグループです");
     return status;
   });
-  const matchedCourses = groupStatuses.flatMap((g) => g.matchedCourses);
+  let matchedCourses = simulation ? undefined : groupStatuses.flatMap((g) => g.matchedCourses);
   const requiredCredits =
     sub.type === "required"
       ? groupStatuses.reduce((sum, g) => sum + g.requiredCredits, 0)
       : sub.minCredits;
-  const credits = totals(matchedCourses);
+  const credits = matchedCourses
+    ? totals(matchedCourses)
+    : { earnedCredits: 0, inProgressCredits: 0 };
+  if (!matchedCourses)
+    for (const group of groupStatuses)
+      for (const c of group.matchedCourses) {
+        if (c.isPassed) credits.earnedCredits += c.credits;
+        else if (c.isInProgress) credits.inProgressCredits += c.credits;
+      }
   return {
     subcategoryId: sub.id,
     subcategoryType: sub.type,
     groupStatuses,
-    matchedCourses,
+    /** @returns 全科目の一覧は推薦の比較には不要なので参照時にまとめる */
+    get matchedCourses() {
+      return (matchedCourses ??= groupStatuses.flatMap((g) => g.matchedCourses));
+    },
     requiredCredits,
     ...credits,
     maxCredits: sub.type === "required" ? undefined : sub.maxCredits,
@@ -270,9 +304,12 @@ function summarize(
 function summarizeRequirements(
   requirements: GraduationRequirements,
   results: Map<RequirementGroup, GroupStatus>,
+  simulation = false,
 ) {
   const categoryStatuses = requirements.categories.map((category) => {
-    const subcategoryStatuses = category.subcategories.map((s) => summarize(s, results));
+    const subcategoryStatuses = category.subcategories.map((s) =>
+      summarize(s, results, simulation),
+    );
     const requiredCredits = subcategoryStatuses.reduce((n, s) => n + s.requiredCredits, 0);
     const maxCredits = subcategoryStatuses.reduce(
       (n, s) =>
@@ -302,6 +339,26 @@ function summarizeRequirements(
   };
 }
 
+/** @param records 優先順の候補
+ * @param record 末尾から追加される科目
+ * @param count 算入可能な枠数
+ * @param choices 既存の候補の枠数
+ * @returns 同順位の既存科目を優先する挿入後の配列 */
+function insertRecord(
+  records: Candidate[],
+  record: Candidate,
+  count = 0,
+  choices?: Map<string, number>,
+) {
+  let i = 0;
+  for (; i < records.length; i++) {
+    const c = records[i];
+    const order = (choices?.get(c.id) ?? 0) - count || compareRecords(c, record);
+    if (order > 0) break;
+  }
+  return records.toSpliced(i, 0, record);
+}
+
 /**
  * 卒業要件の充足状況を判定する。
  * @param requirements 選択中の卒業要件
@@ -317,6 +374,14 @@ export function calculateRequirementStatus(
   master: CourseTypeMaster,
 ): RequirementStatus {
   return createRequirementCalculator(requirements, catalog, master).evaluate(courses);
+}
+
+/** @param prior 追加前に算入された履修記録のID
+ * @param used 再判定で算入された履修記録のID
+ * @returns 追加前の記録がすべて引き続き算入されているか */
+function preservesAssignments(prior: ReadonlySet<string>, used: ReadonlySet<string>): boolean {
+  for (const id of prior) if (!used.has(id)) return false;
+  return true;
 }
 
 /**
@@ -347,7 +412,7 @@ export function createRequirementCalculator(
    * @param courses 今回の履修記録
    * @returns 卒業判定と各科目の配分
    */
-  function evaluate(courses: UserCourseRecord[]): RequirementStatus {
+  function calculate(courses: UserCourseRecord[], capture = false) {
     const records = uniqueRecords(courses);
     const used = new Set<string>();
     const ctx = {
@@ -357,16 +422,22 @@ export function createRequirementCalculator(
     };
     const results = new Map<RequirementGroup, GroupStatus>();
     const mandatory = new Map<RequirementGroup, RequiredAllocation>();
+    const checkpoints: Set<string>[] = [];
     for (const sub of subs) {
       if (sub.type !== "required") continue;
       for (const group of sub.groups) {
         const allocation = required(group, ctx);
+        if (capture) checkpoints.push(new Set(used));
         mandatory.set(group, allocation);
         results.set(group, allocation.status);
       }
     }
     const slots = electiveSlots(subs, ctx, results);
-    allocateElectives(slots, ctx.records, used, "earned");
+    const prepared = electivePools(
+      slots,
+      ctx.records.filter((c) => c.isPassed),
+    );
+    distribute(capture ? [...prepared.pools] : prepared.pools, used, "earned");
 
     // 仮算入の候補を先に混ぜると、他区分で確定できる科目や上限内の組合せが変わる。
     const review = ctx.records
@@ -382,16 +453,139 @@ export function createRequirementCalculator(
       allocateElectives(slots, review, used, "earned");
     }
     allocateElectives(slots, ctx.records, used, "pending");
-    const { isSatisfied, ...summary } = summarizeRequirements(requirements, results);
+    const status = finish(results, () => records.filter((c) => !used.has(c.id)), confirmed, false);
+    return { status, records, results, ctx, mandatory, checkpoints, prepared, slots, review };
+  }
+
+  /** @returns 判定と科目配分。推薦時は未算入一覧を参照時に作る */
+  function finish(
+    results: Map<RequirementGroup, GroupStatus>,
+    unmatched: () => UserCourseRecord[],
+    confirmed?: boolean,
+    simulation = true,
+  ) {
+    const { isSatisfied, ...summary } = summarizeRequirements(requirements, results, simulation);
+    let unused = simulation ? undefined : unmatched();
     return {
       requirementsId: requirements.id,
       totalRequiredCredits: requirements.totalCredits,
       ...summary,
       isGraduationEligible: confirmed ?? isSatisfied,
       ...(isSatisfied && confirmed === false && { isProvisionallyEligible: true }),
-      unmatchedCourses: records.filter((c) => !used.has(c.id)),
+      /** @returns 算入先のなかった履修記録 */
+      get unmatchedCourses() {
+        return (unused ??= unmatched());
+      },
       calculatedAt: new Date().toISOString(),
     };
   }
-  return { evaluate, compiled, year, cache, preferred };
+  /** @param courses 今回の履修記録
+   * @returns 通常の卒業判定 */
+  function evaluate(courses: UserCourseRecord[]): RequirementStatus {
+    return calculate(courses).status;
+  }
+
+  /** @param projected 履修中を修得済みとした固定の履修記録
+   * @returns 基準判定と、候補一件を追加した場合の判定関数 */
+  function createSimulationEvaluator(projected: UserCourseRecord[]) {
+    const {
+      status: baseline,
+      records,
+      results,
+      ctx,
+      mandatory,
+      checkpoints,
+      prepared,
+      slots,
+      review,
+    } = calculate(projected, true);
+    const groups = [...mandatory.keys()];
+    const ids = new Set(projected.map((c) => c.id));
+    const keys = new Set(projected.map((c) => c.courseId || `row:${c.id}`));
+    const recognized = new Set(
+      projected
+        .filter((c) => !c.courseId && c.grade === "認")
+        .map((c) => normalizeName(c.courseName, cache)),
+    );
+    const ambiguous = ctx.records.filter((c) => c.isPassed && (c.possibleIds?.length ?? 0) > 1);
+    const fallback =
+      review.length > 0 || projected.some((c) => c.isInProgress) || ids.size !== projected.length;
+    /** @param record 追加する一科目
+     * @returns 既存の配分を再利用した卒業判定 */
+    function simulate(record: UserCourseRecord): RequirementStatus {
+      const full = () => evaluate([...projected, record]);
+      if (
+        fallback ||
+        !record.courseId ||
+        !record.isPassed ||
+        record.isInProgress ||
+        ids.has(record.id) ||
+        keys.has(record.courseId) ||
+        recognized.has(normalizeName(record.courseName, cache))
+      )
+        return full();
+      const start = groups.findIndex((group) => {
+        const { named, routes, excluded } = compiled.get(group)!;
+        return (
+          !excluded.matches(record) &&
+          (named.some(
+            (n) =>
+              (n.expectedCredits === undefined || record.credits === n.expectedCredits) &&
+              n.matchesId(record, record.courseId),
+          ) ||
+            routes.some((r) => r.included.matches(record)))
+        );
+      });
+      const next = new Map(results);
+      const used = new Set(
+        start === 0 ? undefined : checkpoints[start < 0 ? groups.length - 1 : start - 1],
+      );
+      const context = { compiled, used, records: ctx.records };
+      let changed = false;
+      if (start >= 0) {
+        context.records = insertRecord(ctx.records, record);
+        for (let i = start; i < groups.length; i++) {
+          const group = groups[i];
+          next.set(group, required(group, context).status);
+          const prior = checkpoints[i];
+          const preserved = preservesAssignments(prior, used);
+          if (used.size === prior.size + 1 && used.has(record.id) && preserved) {
+            return finish(next, () => baseline.unmatchedCourses);
+          }
+          changed = !preserved || prior.size !== used.size;
+        }
+      }
+      const unmatched = () => insertRecord(records, record).filter((c) => !used.has(c.id));
+      if (changed) {
+        allocateElectives(electiveSlots(subs, context, next), context.records, used, "earned");
+      } else {
+        const matches = slots.map((slot) => slot.accepts(record));
+        let count = 0;
+        for (const match of matches) if (match) count++;
+        if (!count) {
+          if (start >= 0)
+            return finish(next, () => insertRecord(baseline.unmatchedCourses, record));
+          return {
+            ...baseline,
+            get unmatchedCourses() {
+              return insertRecord(baseline.unmatchedCourses, record);
+            },
+          };
+        }
+        const pools = electiveSlots(subs, context, next).map((slot, i) => {
+          const prior = prepared.pools[i].candidates;
+          return {
+            ...slot,
+            candidates: matches[i] ? insertRecord(prior, record, count, prepared.choices) : prior,
+          };
+        });
+        distribute(pools, used, "earned");
+      }
+      // 選択枠から押し出された認定科目は、新たに仮算入の対象になり得る。
+      if (ambiguous.some((c) => !used.has(c.id))) return full();
+      return finish(next, unmatched);
+    }
+    return { baseline, simulate };
+  }
+  return { evaluate, createSimulationEvaluator, compiled, year, cache, preferred };
 }

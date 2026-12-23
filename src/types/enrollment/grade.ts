@@ -4,13 +4,13 @@ import * as v from "valibot";
  * 成績
  */
 export const GRADES = ["A+", "A", "B", "C", "D", "F", "P", "認", "履修中", "-"] as const;
-export const GradeSchema = v.picklist(GRADES);
+export const GradeSchema = /* @__PURE__ */ v.picklist(GRADES);
 export type Grade = v.InferOutput<typeof GradeSchema>;
 
 /**
  * 科目区分（TWINSの値）
  */
-export const CourseCategorySchema = v.picklist(["A", "B", "C"]);
+export const CourseCategorySchema = /* @__PURE__ */ v.picklist(["A", "B", "C"]);
 export type CourseCategory = v.InferOutput<typeof CourseCategorySchema>;
 
 /**
@@ -18,7 +18,7 @@ export type CourseCategory = v.InferOutput<typeof CourseCategorySchema>;
  * @returns 定義済みの成績かどうか
  */
 export function isGrade(value: string): value is Grade {
-  return v.is(GradeSchema, value);
+  return (GRADES as readonly string[]).includes(value);
 }
 
 /**

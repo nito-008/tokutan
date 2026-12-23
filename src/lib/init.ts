@@ -16,10 +16,11 @@ export interface InitializedAppState extends AppState {
 
 /** @returns プロファイル、選択中の要件、利用可能な要件一覧と履修データ */
 export async function initializeApp(): Promise<InitializedAppState> {
-  const profile = await ensureDefaultProfile();
-  const [availableRequirements, enrollment] = await Promise.all([
+  const profilePromise = ensureDefaultProfile();
+  const [profile, availableRequirements, enrollment] = await Promise.all([
+    profilePromise,
     getAllRequirements(),
-    getEnrollment(profile.id),
+    profilePromise.then((profile) => getEnrollment(profile.id)),
   ]);
   return {
     profile,

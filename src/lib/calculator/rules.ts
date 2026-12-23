@@ -21,18 +21,33 @@ export function normalizeName(name: string, cache?: Map<string, string>): string
   return normalized;
 }
 
+const courseIdCollator = new Intl.Collator();
+
+/** @returns 再履修の優先順位 */
+function rank(c: MatchedCourse) {
+  return c.isPassed ? 0 : c.isInProgress ? 1 : 2;
+}
+
+/** @returns 配分の優先順。追加候補の安定挿入にも使う */
+export function compareRecords(a: UserCourseRecord, b: UserCourseRecord) {
+  return (
+    rank(a) - rank(b) || b.credits - a.credits || courseIdCollator.compare(a.courseId, b.courseId)
+  );
+}
+
 /** @returns 同じ科目番号の再履修では合格を優先した、判定対象の一覧 */
 export function uniqueRecords(records: UserCourseRecord[]): UserCourseRecord[] {
-  const rank = (c: MatchedCourse) => (c.isPassed ? 0 : c.isInProgress ? 1 : 2);
-  const sorted = [...records].sort(
-    (a, b) => rank(a) - rank(b) || b.credits - a.credits || a.courseId.localeCompare(b.courseId),
-  );
   const unique = new Map<string, UserCourseRecord>();
-  for (const record of sorted) {
+  for (const record of records) {
     const key = record.courseId || `row:${record.id}`;
-    if (!unique.has(key)) unique.set(key, record);
+    const previous = unique.get(key);
+    if (!previous) unique.set(key, record);
+    else if (compareRecords(record, previous) < 0) {
+      unique.delete(key);
+      unique.set(key, record);
+    }
   }
-  return [...unique.values()];
+  return [...unique.values()].sort(compareRecords);
 }
 
 export type Candidate = UserCourseRecord & { possibleIds?: string[]; needsReview?: boolean };
@@ -48,7 +63,8 @@ export function matchesIds(course: Candidate, accepts: (id: string) => boolean):
   return course.needsReview ? !all && course.possibleIds.some(accepts) : all;
 }
 
-type CatalogIndex = {
+export type CatalogIndex = {
+  normalizedNames: string[];
   byId: Map<string, Course[]>;
   byNormalizedName: Map<string, Course[]>;
   position: Map<Course, number>;
@@ -59,21 +75,27 @@ const indexes = new WeakMap<readonly Course[], CatalogIndex>();
  * @param courses 年度別の開講科目
  * @returns 同名・同番号の全クラスと掲載順を保持する索引
  */
-function catalogIndex(courses: readonly Course[]) {
+export function catalogIndex(courses: readonly Course[]) {
   const cached = indexes.get(courses);
   if (cached) return cached;
-  const index: CatalogIndex = { byId: new Map(), byNormalizedName: new Map(), position: new Map() };
+  const index: CatalogIndex = {
+    normalizedNames: [],
+    byId: new Map(),
+    byNormalizedName: new Map(),
+    position: new Map(),
+  };
   const names = new Map<string, string>();
-  for (const [i, course] of courses.entries()) {
+  for (let i = 0; i < courses.length; i++) {
+    const course = courses[i];
+    const name = normalizeName(course.name, names);
+    index.normalizedNames.push(name);
     if (!index.position.has(course)) index.position.set(course, i);
-    for (const [map, key] of [
-      [index.byId, course.id],
-      [index.byNormalizedName, normalizeName(course.name, names)],
-    ] as const) {
-      const list = map.get(key);
-      if (list) list.push(course);
-      else map.set(key, [course]);
-    }
+    const byId = index.byId.get(course.id);
+    if (byId) byId.push(course);
+    else index.byId.set(course.id, [course]);
+    const byName = index.byNormalizedName.get(name);
+    if (byName) byName.push(course);
+    else index.byNormalizedName.set(name, [course]);
   }
   indexes.set(courses, index);
   return index;
@@ -186,6 +208,38 @@ export function candidatesFor(
   return candidates;
 }
 
+/** @param prefixes 正規化済み接頭辞
+ * @returns 先頭文字で絞り込む照合関数。指定なしの場合は未定義 */
+export function compilePrefixes(prefixes: string[]) {
+  if (!prefixes.length) return;
+  if (prefixes.length < 4)
+    return (id: string) => {
+      for (let i = 0; i < prefixes.length; i++) if (id.startsWith(prefixes[i])) return true;
+      return false;
+    };
+  const keyLen = Math.min(2, ...prefixes.map((p) => p.length));
+  const buckets = new Map<string, string[]>();
+  for (const prefix of prefixes) {
+    const key = prefix.slice(0, keyLen);
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(prefix);
+    else buckets.set(key, [prefix]);
+  }
+  return (id: string) => {
+    const bucket = buckets.get(id.slice(0, keyLen));
+    if (bucket) for (const prefix of bucket) if (id.startsWith(prefix)) return true;
+    return false;
+  };
+}
+
+type CategoryUnion = { sources: ReadonlySet<string>[]; ids: ReadonlySet<string> };
+const categoryUnions = new WeakMap<
+  NonNullable<IncludeRules["categories"]>,
+  Map<number, CategoryUnion>
+>();
+
+type Matcher = (id: string, normalizedName: string) => boolean;
+
 /**
  * @param rule 包含または除外する条件
  * @param master 年度別の科目区分
@@ -200,28 +254,81 @@ export function compileRule(
   cache = new Map<string, string>(),
 ) {
   const names = new Set(rule?.courseNames?.map((n) => normalizeName(n, cache)).filter(Boolean));
-  const prefixes = normalizedPrefixes(rule?.prefixes);
-  const allowed = allowedIds(rule);
-  const categories = ruleCategories(rule).map(
-    ({ majorCategory, middleCategory, minorCategory }) => {
-      const byYear = new Map<number, ReadonlySet<string>>();
-      for (const [year, nodes] of Object.entries(master)) {
-        byYear.set(
-          Number(year),
-          getCourseIdSetFromCategory(nodes, majorCategory, middleCategory, minorCategory),
+  const prefix = compilePrefixes(normalizedPrefixes(rule?.prefixes));
+  const allowed = compilePrefixes(normalizedPrefixes(rule?.allowedPrefixes));
+  const sets = ruleCategories(rule).map(({ majorCategory, middleCategory, minorCategory }) => {
+    const byYear = new Map<number, ReadonlySet<string>>();
+    return (year: number) => {
+      let ids = byYear.get(year);
+      if (!ids) {
+        ids = getCourseIdSetFromCategory(
+          master,
+          majorCategory,
+          middleCategory,
+          minorCategory,
+          year,
         );
+        byYear.set(year, ids);
       }
-      return (year: number, id: string) => byYear.get(year)?.has(id) ?? false;
-    },
-  );
-  const empty = !names.size && !prefixes.length && !categories.length;
-  const matchesId = (course: Pick<Candidate, "year" | "courseName">, id: string) =>
-    allowed(id) &&
-    ((empty && mode === "include") ||
-      (names.size > 0 && names.has(normalizeName(course.courseName, cache))) ||
-      names.has(id) ||
-      prefixes.some((p) => id.startsWith(p)) ||
-      categories.some((contains) => contains(course.year, id)));
+      return ids;
+    };
+  });
+  const categories = sets.map((get) => (year: number, id: string) => get(year).has(id));
+  const unions = new Map<number, ReadonlySet<string>>();
+  /** @returns 年度内の全対象区分に載る科目番号の和集合 */
+  function union(year: number) {
+    if (sets.length === 1) return sets[0](year);
+    const cached = unions.get(year);
+    if (cached) return cached;
+    const key = rule!.categories!;
+    let byYear = categoryUnions.get(key);
+    if (!byYear) categoryUnions.set(key, (byYear = new Map()));
+    const previous = byYear.get(year);
+    const sources = sets.map((get) => get(year));
+    // 同じ要件でも区分マスターが切り替われば科目の集合は異なる。
+    if (
+      previous &&
+      sources.length === previous.sources.length &&
+      sources.every((set, i) => set === previous.sources[i])
+    ) {
+      unions.set(year, previous.ids);
+      return previous.ids;
+    }
+    const ids = new Set<string>();
+    for (const source of sources) for (const id of source) ids.add(id);
+    byYear.set(year, { sources, ids });
+    unions.set(year, ids);
+    return ids;
+  }
+  const hasOtherCriteria = !!names.size || !!prefix;
+  const empty = !hasOtherCriteria && !sets.length;
+  const isAlwaysFalse = empty && mode === "exclude";
+  const constant: Matcher | undefined = isAlwaysFalse
+    ? () => false
+    : empty && !allowed
+      ? () => true
+      : undefined;
+  const matchers = new Map<number, Matcher>();
+  /** @param year 開講年度
+   * @returns 科目番号と正規化名で判定する年度別関数 */
+  function matcherForYear(year: number): Matcher {
+    if (constant) return constant;
+    const cached = matchers.get(year);
+    if (cached) return cached;
+    const ids = sets.length ? union(year) : undefined;
+    const match: Matcher = (id, name) =>
+      (!allowed || allowed(id)) &&
+      (empty ||
+        (names.size > 0 && (names.has(name) || names.has(id))) ||
+        !!prefix?.(id) ||
+        !!ids?.has(id));
+    matchers.set(year, match);
+    return match;
+  }
+  const matchesId = constant
+    ? () => !isAlwaysFalse
+    : (course: Pick<Candidate, "year" | "courseName">, id: string) =>
+        matcherForYear(course.year)(id, names.size ? normalizeName(course.courseName, cache) : "");
   const matches = (course: Candidate) => {
     if (!course.possibleIds) return matchesId(course, course.courseId);
     return mode === "include"
@@ -232,7 +339,10 @@ export function compileRule(
     matches,
     matchesId,
     categories,
-    hasOtherCriteria: names.size > 0 || prefixes.length > 0,
+    hasOtherCriteria,
+    isAlwaysFalse,
+    matcherForYear,
+    categoryIdsForYear: !hasOtherCriteria && sets.length ? union : undefined,
   };
 }
 
@@ -241,8 +351,7 @@ export function compileRule(
  * @returns 有効な接頭辞がなければ全番号を許可する判定関数
  */
 function allowedIds(rule?: IncludeRules) {
-  const prefixes = normalizedPrefixes(rule?.allowedPrefixes);
-  return (id: string) => !prefixes.length || prefixes.some((p) => id.startsWith(p));
+  return compilePrefixes(normalizedPrefixes(rule?.allowedPrefixes)) ?? (() => true);
 }
 
 /**
@@ -267,31 +376,42 @@ export function compileGroup(
   const excluded = compileRule(group.excludeRules, master, "exclude", cache);
   return {
     excluded,
-    routes: routes.map((rule) => ({
-      rule,
-      included: compileRule(
+    routes: routes.map((rule) => {
+      const included = compileRule(
         required ? { ...rule, courseNames: [] } : rule,
         master,
         "include",
         cache,
-      ),
-    })),
-    named: (required ? namedCourses(group) : []).map(({ alternatives, expectedCredits }) => ({
-      alternatives,
-      expectedCredits,
-      placeholder: unregisteredCourse(
+      );
+      return {
+        rule,
+        included,
+        limits: categoryLimits(rule?.maxCoursesPerCategory, included, excluded),
+      };
+    }),
+    named: (required ? namedCourses(group) : []).map(({ alternatives, expectedCredits }) => {
+      let placeholder: ReturnType<typeof unregisteredCourse> | undefined;
+      const matchesName: Matcher = (id, name) =>
+        allowed(id) && (alternatives.includes(id) || alternatives.includes(name));
+      return {
         alternatives,
         expectedCredits,
-        latest,
-        preferred,
-        allowed,
-        excluded,
-      ),
-      matchesId: (course: Candidate, id: string) =>
-        allowed(id) &&
-        (alternatives.includes(id) ||
-          alternatives.includes(normalizeName(course.courseName, cache))),
-    })),
+        matchesName,
+        /** @returns 未履修の場合だけ最新年度の候補を検索した表示用科目 */
+        get placeholder() {
+          return (placeholder ??= unregisteredCourse(
+            alternatives,
+            expectedCredits,
+            latest,
+            preferred,
+            allowed,
+            excluded,
+          ));
+        },
+        matchesId: (course: Candidate, id: string) =>
+          matchesName(id, normalizeName(course.courseName, cache)),
+      };
+    }),
   };
 }
 
@@ -372,7 +492,8 @@ export function namedRequirements(
   const maximum = previous ? (group.requiredCredits ?? Infinity) : Infinity;
   let allocated = previous?.status.earnedCredits ?? 0;
   const matches: NamedCourse[] = [];
-  for (const { placeholder, expectedCredits: expected, matchesId } of named) {
+  for (const entry of named) {
+    const { expectedCredits: expected, matchesId } = entry;
     const prior = previous?.named[matches.length];
     if (prior?.isPassed) {
       matches.push(prior);
@@ -392,7 +513,7 @@ export function namedRequirements(
       matches.push(record);
       continue;
     }
-    matches.push(prior ?? placeholder);
+    matches.push(prior ?? entry.placeholder);
   }
   return matches;
 }
@@ -409,7 +530,7 @@ export function categoryLimits(
 ) {
   if (!maximum || !included.categories.length) return;
   const limits = { remaining: included.categories.map(() => maximum), categoriesFor };
-  const categoryCache = new Map<Candidate, (number | undefined)[]>();
+  const categoryCache = new WeakMap<Candidate, (number | undefined)[]>();
   /**
    * @param c 履修候補
    * @returns 同じ番号で条件を満たす区分の位置。区分外の一致は枠を消費しない
@@ -417,26 +538,29 @@ export function categoryLimits(
   function categoriesFor(c: Candidate) {
     const cached = categoryCache.get(c);
     if (cached) return cached;
-    const indices: (number | undefined)[] = included.categories.flatMap((contains, index) =>
-      matchesIds(
-        c,
-        (id) => contains(c.year, id) && included.matchesId(c, id) && !excluded.matchesId(c, id),
+    const indices: (number | undefined)[] = [];
+    if (!c.possibleIds) {
+      if (included.matchesId(c, c.courseId) && !excluded.matchesId(c, c.courseId)) {
+        for (let i = 0; i < included.categories.length; i++)
+          if (included.categories[i](c.year, c.courseId)) indices.push(i);
+        if (!indices.length && included.hasOtherCriteria) indices.push(undefined);
+      }
+    } else {
+      const accepts = (id: string) => included.matchesId(c, id) && !excluded.matchesId(c, id);
+      for (let i = 0; i < included.categories.length; i++) {
+        if (matchesIds(c, (id) => included.categories[i](c.year, id) && accepts(id)))
+          indices.push(i);
+      }
+      if (
+        included.hasOtherCriteria &&
+        (!indices.length || c.needsReview) &&
+        matchesIds(
+          c,
+          (id) => accepts(id) && !included.categories.some((contains) => contains(c.year, id)),
+        )
       )
-        ? [index]
-        : [],
-    );
-    if (
-      included.hasOtherCriteria &&
-      (!indices.length || c.needsReview) &&
-      matchesIds(
-        c,
-        (id) =>
-          included.matchesId(c, id) &&
-          !excluded.matchesId(c, id) &&
-          !included.categories.some((contains) => contains(c.year, id)),
-      )
-    )
-      indices.push(undefined);
+        indices.push(undefined);
+    }
     categoryCache.set(c, indices);
     return indices;
   }
@@ -466,50 +590,30 @@ export function selectCredits(
     if (isCreditSatisfied(target, sum) && fits(sum)) return positive;
   }
   // CSV順に詰めると、例えば上限4に対する3・2・2単位で1単位が余る。
-  type Choice = { sum: number; course?: Candidate; prev?: Choice; remaining: number[] };
-  let best: Choice = { sum: 0, remaining: limits?.remaining ?? [] };
-  let choices = new Map<string | number, Choice>([[0, best]]);
-  if (limits) {
-    // 修得済み科目を通常の候補に戻すと、後続の科目に押し出される。
-    for (const course of fixed) {
-      const assignments = new Map<string | number, Choice>();
-      for (const { remaining } of choices.values()) {
-        for (const index of limits.categoriesFor(course)) {
-          if (index !== undefined && !remaining[index]) continue;
-          const rest =
-            index === undefined ? remaining : remaining.with(index, remaining[index] - 1);
-          assignments.set(rest.join(","), { sum: 0, remaining: rest });
-        }
-      }
-      choices = assignments;
-    }
-  }
-  search: for (const course of positive) {
-    const categories = limits?.categoriesFor(course) ?? [undefined];
-    // 追加中の組合せまで反復すると同じ科目を複数回使ってしまう。
-    for (const prev of Array.from(choices.values())) {
-      const { sum, remaining } = prev;
-      const next = sum + course.credits;
-      if (isCreditSatisfied(sum, target) || !fits(next)) continue;
-      const rounded = roundCredits(next);
-      for (const index of categories) {
-        // 同じ単位数でも空き区分が違えば、次の科目を追加できる組合せが異なる。
-        if (index !== undefined && !remaining[index]) continue;
-        const rest = index === undefined ? remaining : remaining.with(index, remaining[index] - 1);
-        const key = limits ? [rounded, ...rest].join(",") : rounded;
-        if (choices.has(key)) continue;
-        const result = { sum: next, course, prev, remaining: rest };
-        if (isCreditSatisfied(next, target) && isCreditSatisfied(target, next)) {
+  let best: Choice = { sum: 0 };
+  if (limits) best = selectLimited(positive, target, fits, limits, fixed);
+  else {
+    const states = [best];
+    const seen = new Set([0]);
+    let satisfied = isCreditSatisfied(0, target);
+    search: for (const course of positive) {
+      const len = states.length;
+      for (let i = 0; i < len; i++) {
+        const prev = states[i];
+        const next = prev.sum + course.credits;
+        if ((satisfied && next >= best.sum) || !fits(next)) continue;
+        const rounded = roundCredits(next);
+        if (seen.has(rounded)) continue;
+        seen.add(rounded);
+        const result = { sum: next, course, prev };
+        if (isCreditSatisfied(next, target)) {
           best = result;
-          break search;
+          if (isCreditSatisfied(target, next)) break search;
+          satisfied = true;
+        } else {
+          states.push(result);
+          if (!satisfied && next > best.sum) best = result;
         }
-        choices.set(key, result);
-        if (
-          !isCreditSatisfied(best.sum, target)
-            ? next > best.sum
-            : isCreditSatisfied(next, target) && next < best.sum
-        )
-          best = result;
       }
     }
   }
@@ -517,4 +621,83 @@ export function selectCredits(
   for (let node: Choice | undefined = best; node?.course; node = node.prev)
     selected.push(node.course);
   return selected.reverse();
+}
+
+type Choice = { sum: number; course?: Candidate; prev?: Choice };
+type Remaining = number | number[];
+
+/**
+ * @param courses 正の単位を持つ候補
+ * @param target 目標単位
+ * @param fits 上限の判定
+ * @param limits 区分別の枠
+ * @param fixed 算入済みの科目
+ * @returns 各区分の上限を守った最適な配分の末尾
+ */
+function selectLimited(
+  courses: Candidate[],
+  target: number,
+  fits: (sum: number) => boolean,
+  limits: NonNullable<ReturnType<typeof categoryLimits>>,
+  fixed: Candidate[],
+): Choice {
+  const base = limits.remaining[0] + 1;
+  const size = base ** limits.remaining.length;
+  const packed = Number.isSafeInteger(base) && size <= 0x40000000;
+  const weights = packed ? limits.remaining.map((_, i) => base ** i) : [];
+  const initial = packed ? size - 1 : limits.remaining;
+  /** @returns 指定区分を消費した残り枠。空きがなければ未定義 */
+  function consume(rest: Remaining, index: number | undefined) {
+    if (index === undefined) return rest;
+    if (typeof rest === "number") {
+      const weight = weights[index];
+      return Math.floor(rest / weight) % base ? rest - weight : undefined;
+    }
+    return rest[index] ? rest.with(index, rest[index] - 1) : undefined;
+  }
+  const key = (rest: Remaining) => (typeof rest === "number" ? rest : rest.join(","));
+  let assignments = new Map<number | string, Remaining>([[key(initial), initial]]);
+  for (const course of fixed) {
+    const next = new Map<number | string, Remaining>();
+    for (const rest of assignments.values())
+      for (const index of limits.categoriesFor(course)) {
+        const remaining = consume(rest, index);
+        if (remaining !== undefined) next.set(key(remaining), remaining);
+      }
+    assignments = next;
+  }
+  const states: (Choice & { remaining: Remaining })[] = [];
+  for (const remaining of assignments.values()) states.push({ sum: 0, remaining });
+  const seen = new Map<number, Set<number | string>>();
+  let best: Choice = { sum: 0 };
+  let satisfied = isCreditSatisfied(0, target);
+  for (const course of courses) {
+    const categories = limits.categoriesFor(course);
+    const len = states.length;
+    for (let i = 0; i < len; i++) {
+      const prev = states[i];
+      const sum = prev.sum + course.credits;
+      if ((satisfied && sum >= best.sum) || !fits(sum)) continue;
+      const rounded = roundCredits(sum);
+      let visited = seen.get(rounded);
+      if (!visited) seen.set(rounded, (visited = new Set()));
+      for (const index of categories) {
+        const remaining = consume(prev.remaining, index);
+        if (remaining === undefined) continue;
+        const id = key(remaining);
+        if (visited.has(id)) continue;
+        visited.add(id);
+        const result = { sum, course, prev, remaining };
+        if (isCreditSatisfied(sum, target)) {
+          best = result;
+          if (isCreditSatisfied(target, sum)) return best;
+          satisfied = true;
+          break;
+        }
+        states.push(result);
+        if (!satisfied && sum > best.sum) best = result;
+      }
+    }
+  }
+  return best;
 }

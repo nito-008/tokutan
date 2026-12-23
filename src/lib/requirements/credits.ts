@@ -48,7 +48,7 @@ export function creditShortage({
  * @returns 計算精度を超える端数を除いた単位数
  */
 export function roundCredits(value: number, scale = Math.abs(value)) {
-  if (Number.isInteger(value)) return value;
+  if (Number.isInteger(value) || (scale < 1e12 && Number.isInteger(value * 8))) return value;
   const decimals = Math.max(0, Math.floor(-Math.log10(Math.max(1, scale) * Number.EPSILON)));
   return Number(value.toFixed(decimals));
 }

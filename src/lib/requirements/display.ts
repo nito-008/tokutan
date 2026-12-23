@@ -32,6 +32,20 @@ export function displayAssessment(assessment: Assessment, showInProgress: boolea
   };
 }
 
+const projectedShortages = new WeakMap<RequirementStatus, number>();
+
+/**
+ * @param status 表示対象の履修記録による卒業判定
+ * @returns 履修中を含めた残り単位
+ */
+function projectedRemaining(status: RequirementStatus) {
+  const known = projectedShortages.get(status);
+  if (known !== undefined) return known;
+  const { remainingCredits } = graduationShortage(status, true);
+  projectedShortages.set(status, remainingCredits);
+  return remainingCredits;
+}
+
 /**
  * @param status 表示対象の履修記録による卒業判定
  * @param includeInProgress 履修中の単位を含めるか
@@ -58,8 +72,9 @@ export function effectiveCredits(status: RequirementStatus) {
   const { totalRequiredCredits, totalEarnedCredits, totalInProgressCredits, categoryStatuses } =
     status;
   const earned = graduationShortage(status, false);
-  const projected = totalInProgressCredits > 0 ? graduationShortage(status, true) : earned;
-  const remainingCredits = Math.min(totalRequiredCredits, projected.remainingCredits);
+  const projected =
+    totalInProgressCredits > 0 ? projectedRemaining(status) : earned.remainingCredits;
+  const remainingCredits = Math.min(totalRequiredCredits, projected);
   const earnedCredits = Math.min(
     totalEarnedCredits,
     Math.max(0, totalRequiredCredits - earned.remainingCredits),
@@ -101,7 +116,7 @@ export function effectiveCredits(status: RequirementStatus) {
  * @returns 内訳を含む卒業までの不足単位と、修得済みでの達成・履修中を含めた達成見込みの区別
  */
 export function graduationSummary(status: RequirementStatus) {
-  const { remainingCredits } = graduationShortage(status, true);
+  const remainingCredits = projectedRemaining(status);
   const eligible = meetsGraduationRequirements(status);
   const projected =
     !eligible &&

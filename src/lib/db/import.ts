@@ -1,5 +1,8 @@
 import * as v from "valibot";
-import { GraduationRequirementsSchema, type GraduationRequirements } from "~/types";
+import {
+  GraduationRequirementsSchema,
+  type GraduationRequirements,
+} from "~/types/requirements/graduation";
 import { db } from "./index";
 
 const fields = GraduationRequirementsSchema.entries;

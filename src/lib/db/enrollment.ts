@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import type { EnrollmentData, TwinsCourse, UserCourseRecord } from "~/types";
-import { isFailed, isInProgress, isPassed } from "~/types";
+import { isFailed, isInProgress, isPassed } from "~/types/enrollment/grade";
 import { db } from "./index";
 
 // プロファイルの履修データを取得

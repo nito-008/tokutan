@@ -1,13 +1,13 @@
-import { is } from "valibot";
+import type { TwinsCourse } from "~/types";
 import {
   isGrade,
   isPassed,
   isFailed,
   isInProgress,
-  YearSchema,
-  type TwinsCourse,
   type CourseCategory,
-} from "~/types";
+} from "~/types/enrollment/grade";
+const yearPattern = /^[0-9]+$/;
+const creditsPattern = /^[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)$/;
 
 /**
  * @param csvContent TWINSの成績CSV
@@ -88,7 +88,8 @@ function courseErrors(course: TwinsCourse): string[] {
   if (!course.courseName.trim()) errors.push("科目名がありません");
   if (!course.courseId.trim() && course.finalGrade !== "認") errors.push("科目番号がありません");
   if (!Number.isFinite(course.credits) || course.credits < 0) errors.push("単位数が不正です");
-  if (!is(YearSchema, course.year)) errors.push("年度が不正です");
+  if (!Number.isInteger(course.year) || course.year < 1900 || course.year > 2100)
+    errors.push("年度が不正です");
   return errors;
 }
 
@@ -142,12 +143,12 @@ export function parseTwinsCsvDetailed(csvContent: string): {
       studentName,
       courseId,
       courseName,
-      credits: /^[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)$/.test(credits) ? Number(credits) : NaN,
+      credits: creditsPattern.test(credits) ? Number(credits) : NaN,
       springGrade,
       fallGrade,
       finalGrade,
       category: parseCategory(category),
-      year: /^[0-9]+$/.test(year) ? Number(year) : NaN,
+      year: yearPattern.test(year) ? Number(year) : NaN,
       type,
     };
     const errors = courseErrors(course);

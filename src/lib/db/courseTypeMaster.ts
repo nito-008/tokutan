@@ -42,14 +42,14 @@ export function getCourseIdSetFromCategory(
     cache = new Map();
     categoryCache.set(master, cache);
   }
+  const key = `${year ?? ""}\0${majorCategory}\0${middleCategory ?? ""}\0${middleCategory ? (minorCategory ?? "") : ""}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
   const path = [majorCategory];
   if (middleCategory) {
     path.push(middleCategory);
     if (minorCategory) path.push(minorCategory);
   }
-  const key = JSON.stringify([year, ...path]);
-  const cached = cache.get(key);
-  if (cached) return cached;
   let children: CourseTypeMasterNode["children"] = Array.isArray(master)
     ? master
     : year === undefined
