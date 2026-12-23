@@ -239,13 +239,21 @@ function summarizeRequirements(
 ) {
   const categoryStatuses = requirements.categories.map((category) => {
     const subcategoryStatuses = category.subcategories.map((s) => summarize(s, results));
+    const requiredCredits = subcategoryStatuses.reduce((n, s) => n + s.requiredCredits, 0);
+    const maxCredits = subcategoryStatuses.reduce(
+      (n, s) =>
+        n + (s.subcategoryType === "required" ? s.requiredCredits : (s.maxCredits ?? Infinity)),
+      0,
+    );
     return {
       categoryId: category.id,
       categoryName: category.name,
       subcategoryStatuses,
       earnedCredits: subcategoryStatuses.reduce((n, s) => n + s.earnedCredits, 0),
       inProgressCredits: subcategoryStatuses.reduce((n, s) => n + s.inProgressCredits, 0),
-      requiredCredits: subcategoryStatuses.reduce((n, s) => n + s.requiredCredits, 0),
+      requiredCredits,
+      maxCredits:
+        Number.isFinite(maxCredits) && maxCredits > requiredCredits ? maxCredits : undefined,
       isSatisfied: subcategoryStatuses.every((s) => s.isSatisfied),
     };
   });

@@ -60,6 +60,7 @@ export const CategoryStatusSchema = v.object({
   earnedCredits: v.pipe(v.number(), v.minValue(0)),
   inProgressCredits: v.pipe(v.number(), v.minValue(0)),
   requiredCredits: v.pipe(v.number(), v.minValue(0)),
+  maxCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
   isSatisfied: v.boolean(),
   subcategoryStatuses: v.array(SubcategoryStatusSchema),
 });

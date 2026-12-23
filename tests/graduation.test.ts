@@ -39,6 +39,38 @@ for (const [major, blocks] of Object.entries(examples)) {
   const isCoins = major.startsWith("coins");
   const evaluate = (input: string[]) =>
     calculateRequirementStatus(requirements, input.map(passed), catalog, master);
+  const expectedRanges = isCoins
+    ? [
+        [50, undefined],
+        [52, undefined],
+        [13, 17],
+        [6, 10],
+      ]
+    : [
+        [65, 74],
+        [31, undefined],
+        [14, 23],
+        [6, 15],
+      ];
+
+  test(`${major} の区分ごとの必要単位数と上限は履修状況によらない`, () => {
+    const pending = ids.map((id): UserCourseRecord => ({
+      ...passed(id),
+      grade: "履修中",
+      isPassed: false,
+      isInProgress: true,
+    }));
+    for (const result of [
+      evaluate([]),
+      evaluate(ids),
+      calculateRequirementStatus(requirements, pending, catalog, master),
+    ]) {
+      assert.deepEqual(
+        result.categoryStatuses.map((category) => [category.requiredCredits, category.maxCredits]),
+        expectedRanges,
+      );
+    }
+  });
 
   test(`${major} の卒業要件を満たす125単位を区分ごとに集計する`, () => {
     assert.equal(new Set(ids).size, ids.length);
@@ -210,6 +242,10 @@ for (const [major, blocks] of Object.entries(examples)) {
       assert.equal(result.isGraduationEligible, false);
       assert.equal(result.isProvisionallyEligible, true);
       assert.ok(result.categoryStatuses.every((category) => category.isSatisfied));
+      assert.deepEqual(
+        result.categoryStatuses.map((category) => [category.requiredCredits, category.maxCredits]),
+        expectedRanges,
+      );
       assert.deepEqual(totals.map(creditShortage), [0, 0, 0]);
       assert.ok(totals.every((total) => total.isSatisfied && !hasUnmetBreakdown(total)));
       assert.deepEqual(recommendCourses(requirements, records, catalog, master), []);

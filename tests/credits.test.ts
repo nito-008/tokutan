@@ -22,6 +22,57 @@ test("未達の割合は100%に丸めず、100%を超えた割合も表示する
   assert.equal(formatCreditPercentage(14, 6), "233.3%");
 });
 
+test("必修・選択・自由の合計上限は、全区分の上限が定まり下限を超える場合だけ設定する", () => {
+  const date = "2026-01-01T00:00:00.000Z";
+  const cases = [
+    { electiveMax: 3, freeMax: 2, expectedMax: 7 },
+    { electiveMax: undefined, freeMax: 2, expectedMax: undefined },
+    { electiveMax: 3, freeMax: undefined, expectedMax: undefined },
+    { electiveMax: 1, freeMax: 0, expectedMax: undefined },
+  ];
+  for (const { electiveMax, freeMax, expectedMax } of cases) {
+    const requirements: GraduationRequirements = {
+      id: "requ_example",
+      year: 2024,
+      department: "学類",
+      totalCredits: 3,
+      version: "1.0.0",
+      createdAt: date,
+      updatedAt: date,
+      categories: [
+        {
+          id: "ctgy_example",
+          name: "専門科目",
+          subcategories: [
+            {
+              id: "sbct_core",
+              type: "required",
+              groups: [{ id: "grup_core", requiredCredits: 2 }],
+            },
+            {
+              id: "sbct_elective",
+              type: "elective",
+              minCredits: 1,
+              maxCredits: electiveMax,
+              groups: [{ id: "grup_elective", minCredits: 1, maxCredits: 3 }],
+            },
+            {
+              id: "sbct_free",
+              type: "free",
+              minCredits: 0,
+              maxCredits: freeMax,
+              groups: [{ id: "grup_free", maxCredits: 2 }],
+            },
+          ],
+        },
+      ],
+    };
+    const [status] = calculateRequirementStatus(requirements, [], {}, {}).categoryStatuses;
+    assert.equal(status.requiredCredits, 3);
+    assert.equal(status.maxCredits, expectedMax);
+  }
+});
+
 test("履修中の単位は必修計と選択計に配分され、修得済み単位には含まれない", () => {
   const requirements: GraduationRequirements = JSON.parse(
     readFileSync("public/data/requirements/2024-esys-ies.json", "utf8"),
