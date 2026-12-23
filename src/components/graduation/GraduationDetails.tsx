@@ -108,15 +108,9 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
             onChange={setShowInProgress}
             class="flex items-center gap-2"
           >
-            <SwitchLabel>履修中を表示</SwitchLabel>
+            <SwitchLabel>履修中を含む</SwitchLabel>
             <SwitchControl />
           </Switch>
-          <Show when={showInProgress() && !summary().eligible}>
-            <p class="basis-full text-xs text-muted-foreground">
-              ※ 各見出しの<span class="whitespace-nowrap">「あと○単位」</span>
-              は、履修中の科目をすべて修得した場合の残りです
-            </p>
-          </Show>
         </CardHeader>
         <CardContent class="@container">
           <Show when={!summary().eligible}>
