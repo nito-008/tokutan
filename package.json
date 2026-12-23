@@ -14,6 +14,7 @@
     "fix": "npm run lint:fix && npm run format",
     "gen": "node --import tsx scripts/generate-schemas.ts",
     "test": "npm run test:course-types && npm run test:schemas && npm run test:guards",
+    "test:layout": "npm run build && node tests/layout.ts",
     "test:schemas": "vitest run src/types",
     "test:course-types": "python3 tests/test_course_types.py && node --import tsx --test tests/*.test.ts",
     "gen:course-types": "npm run gen:kdb",

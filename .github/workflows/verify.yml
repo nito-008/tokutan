@@ -22,4 +22,6 @@ jobs:
           python-version: "3.13"
       - run: npm ci --ignore-scripts
       - run: npm run verify
-      - run: npm run build
+      - name: Install Japanese fonts for layout checks
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - run: npm run test:layout
