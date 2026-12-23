@@ -8,7 +8,7 @@ test("共通部品の幅・高さ・列指定を上書きしても、CSSの出�
     ["max-h-screen", "max-h-options"],
     ["max-w-lg", "max-w-options"],
     ["min-h-10", "min-h-control"],
-    ["grid-cols-1", "grid-cols-course"],
+    ["grid-cols-1", "grid-cols-credit"],
   ]) {
     assert.equal(cn(base, override), override);
     assert.equal(cn(override, base), base);

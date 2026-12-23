@@ -96,8 +96,8 @@ export const CourseRecommendations: Component<{ input: RecommendationInput }> = 
               </p>
               <For each={rows()}>
                 {(row) => (
-                  <section class="space-y-2 border-t pt-3">
-                    <h4 class="grid grid-cols-label-value items-baseline gap-x-2 font-medium">
+                  <section class="space-y-1 border-t pt-3">
+                    <h4 class="flex flex-wrap items-baseline justify-between gap-x-2 font-medium">
                       <span class="min-w-0 wrap-anywhere">{row.label}</span>
                       <span class="credit-missing whitespace-nowrap text-xs font-semibold">
                         あと{row.missingCredits}単位

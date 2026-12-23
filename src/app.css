@@ -203,14 +203,6 @@
   grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
 }
 
-@utility grid-cols-course {
-  grid-template-columns: auto minmax(0, 1fr) auto 8rem;
-}
-
-@utility grid-cols-course-meta {
-  grid-template-columns: 6rem 5rem;
-}
-
 @utility line-icon {
   display: inline-flex;
   align-items: center;
