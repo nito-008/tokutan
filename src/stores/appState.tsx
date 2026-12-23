@@ -7,7 +7,7 @@ import {
   useContext,
 } from "solid-js";
 import type { AppState } from "~/lib/init";
-import type { EnrollmentData, GraduationRequirements, UserProfile } from "~/types";
+import type { EnrollmentData, GraduationRequirements } from "~/types";
 
 const AppStateContext = createContext<Accessor<AppState | null>>();
 const AppStateSetterContext = createContext<Setter<AppState | null>>();
@@ -45,16 +45,16 @@ export const useAppStateActions = () => {
     setAppState((prev) => (prev ? { ...prev, enrollment } : prev));
   };
 
-  const updateRequirements = (requirements: GraduationRequirements) => {
-    setAppState((prev) => (prev ? { ...prev, requirements } : prev));
-  };
-
-  const updateProfile = (updater: (profile: UserProfile) => UserProfile) => {
+  /**
+   * @param requirements プロフィールに選択を保存した卒業要件
+   */
+  const selectRequirements = (requirements: GraduationRequirements) => {
     setAppState((prev) =>
       prev
         ? {
             ...prev,
-            profile: updater(prev.profile),
+            requirements,
+            profile: { ...prev.profile, selectedRequirementsId: requirements.id },
           }
         : prev,
     );
@@ -69,7 +69,6 @@ export const useAppStateActions = () => {
     setAppState,
     replaceAppState,
     updateEnrollment,
-    updateRequirements,
-    updateProfile,
+    selectRequirements,
   };
 };

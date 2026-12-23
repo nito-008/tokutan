@@ -30,7 +30,7 @@ import type { GraduationRequirements } from "~/types";
 
 export const RequirementsSelector: Component = () => {
   const appState = useAppState();
-  const { updateRequirements, updateProfile } = useAppStateActions();
+  const { selectRequirements } = useAppStateActions();
   const [requirements, setRequirements] = createSignal<GraduationRequirements[]>([]);
   const [isLoading, setIsLoading] = createSignal(true);
 
@@ -112,8 +112,7 @@ export const RequirementsSelector: Component = () => {
       await updateSelectedRequirements(profile.id, req.id);
       if (seq !== selectionChangeSeq) return;
       setSelectedRequirementId(req.id);
-      updateRequirements(req);
-      updateProfile((current) => ({ ...current, selectedRequirementsId: req.id }));
+      selectRequirements(req);
     } catch (error) {
       console.error("Failed to update selected requirements:", error);
     }

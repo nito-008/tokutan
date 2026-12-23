@@ -80,16 +80,18 @@ test("科目番号なしの認定候補は開講年度の同名・同単位科�
   assert.deepEqual(candidatesFor([passed("", "例", 2026)], byYear), []);
 });
 
-test("科目と区分は判定のたびにブラウザキャッシュを使わず取得する", async (t) => {
+test("科目と区分の取得は判定ごとの中断シグナルを使い、ブラウザキャッシュを使わない", async (t) => {
   const urls: string[] = [];
+  let signal: AbortSignal;
   t.mock.method(globalThis, "fetch", async (url: string, options?: RequestInit) => {
     assert.equal(options?.cache, "no-store");
     urls.push(url);
+    assert.equal(options?.signal, signal);
     return Response.json({ 2024: [] });
   });
   for (let i = 0; i < 2; i++) {
-    await fetchKdb();
-    await getCourseTypeMaster();
+    signal = new AbortController().signal;
+    await Promise.all([fetchKdb(signal), getCourseTypeMaster(signal)]);
   }
   assert.deepEqual(urls, [
     "/data/kdb.json",

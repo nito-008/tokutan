@@ -234,10 +234,34 @@ async function checkPopup(popup: Locator, width: number) {
   assert.deepEqual(failures, [], `${width}px: ${failures.join("\n")}`);
 }
 
+/**
+ * @param page 履修データを取り込んで判定結果を表示したページ
+ */
+async function checkAssessmentRequests(page: Page) {
+  const files = ["/data/course-types.json", "/data/kdb.json"];
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (files.includes(path)) requests.push(path);
+  });
+
+  await page.locator(selects).nth(2).click();
+  await Promise.all([
+    ...files.map((path) => page.waitForResponse(`**${path}`)),
+    page.getByRole("option", { selected: false, disabled: false }).first().click(),
+  ]);
+  await page.getByRole("switch").waitFor({ state: "attached" });
+  assert.deepEqual(requests.sort(), files, "専攻の変更1回につき科目と区分を各1回取得する");
+}
+
 const browser = await launchBrowser();
 try {
   await visitScreens(browser, ".output/public", async ({ page, state, width, popup }) => {
-    if (!popup) return checkLayout(page, width, state === "courses");
+    if (!popup) {
+      await checkLayout(page, width, state === "courses");
+      if (state === "collapsed") await checkAssessmentRequests(page);
+      return;
+    }
     await checkPopup(popup, width);
     if (state === "settings") {
       assert.ok(

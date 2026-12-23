@@ -25,7 +25,6 @@ export const GraduationChecker: Component = () => {
   const [failed, setFailed] = createSignal(false);
   const [showGrades, setShowGrades] = createSignal(false);
 
-  // 要件充足状況を計算
   createEffect(() => {
     const state = appState();
     const requirements = state?.requirements;
@@ -37,14 +36,13 @@ export const GraduationChecker: Component = () => {
       return;
     }
 
-    let cancelled = false;
-    onCleanup(() => {
-      cancelled = true;
-    });
+    const controller = new AbortController();
+    const { signal } = controller;
+    onCleanup(() => controller.abort());
 
-    void Promise.all([fetchKdb(), getCourseTypeMaster()])
+    void Promise.all([fetchKdb(signal), getCourseTypeMaster(signal), GraduationDetails.preload()])
       .then(([catalog, master]) => {
-        if (cancelled) return;
+        if (signal.aborted) return;
         const records = enrollment.courses;
         setAssessment({
           status: calculateRequirementStatus(requirements, records, catalog, master),
@@ -52,7 +50,8 @@ export const GraduationChecker: Component = () => {
         });
       })
       .catch((error) => {
-        if (cancelled) return;
+        if (signal.aborted) return;
+        controller.abort();
         console.error("Failed to check graduation requirements:", error);
         setFailed(true);
       });
