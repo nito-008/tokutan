@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { Locator, Page } from "playwright-core";
+import type { Locator, Page, Request } from "playwright-core";
 import {
   controls,
   getGradeSwitch,
@@ -22,12 +22,11 @@ async function checkLayout(page: Page, width: number, expanded = false) {
       const tolerance = 2;
       const viewport = document.documentElement.clientWidth;
       const bounds = (element: Element) => element.getBoundingClientRect();
-      const visible = (element: Element) => {
-        const box = bounds(element);
-        return (
-          box.width > 0 && box.height > 0 && getComputedStyle(element).visibility === "visible"
-        );
-      };
+      /** @param box 要素の矩形
+       * @param style 計算済みスタイル
+       * @returns 表示領域があり可視かどうか */
+      const visible = (box: DOMRect, style: CSSStyleDeclaration) =>
+        box.width > 0 && box.height > 0 && style.visibility === "visible";
       const check = (condition: boolean, message: string) => {
         if (!condition) problems.push(message);
       };
@@ -43,16 +42,19 @@ async function checkLayout(page: Page, width: number, expanded = false) {
         b.bottom <= a.top + tolerance;
 
       // sr-only の補助ラベルは描画される文字と同じ範囲に存在しないため除外する。
+      const range = document.createRange();
+      /** @param element 検査対象
+       * @returns 表示中のテキストの矩形一覧 */
       const textRects = (element: Element) => {
         const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
         const rectangles: DOMRect[] = [];
         while (walker.nextNode()) {
           const node = walker.currentNode;
           const parent = node.parentElement;
-          if (!node.textContent?.trim() || !parent || !visible(parent)) continue;
+          if (!node.textContent?.trim() || !parent) continue;
           const style = getComputedStyle(parent);
-          if (style.clip !== "auto" || style.clipPath !== "none") continue;
-          const range = document.createRange();
+          if (!visible(bounds(parent), style) || style.clip !== "auto" || style.clipPath !== "none")
+            continue;
           range.selectNodeContents(node);
           rectangles.push(
             ...Array.from(range.getClientRects()).filter((box) => box.width > 0 && box.height > 0),
@@ -61,9 +63,13 @@ async function checkLayout(page: Page, width: number, expanded = false) {
         return rectangles;
       };
 
+      /** @param element 検査対象
+       * @param label エラー表示名
+       * @param parent 親の矩形
+       * @returns 検査した矩形 */
       const checkBox = (element: Element, label: string, parent?: DOMRect) => {
         const box = bounds(element);
-        check(visible(element), `${label}: 表示領域がない`);
+        check(visible(box, getComputedStyle(element)), `${label}: 表示領域がない`);
         check(
           box.left >= -tolerance && box.right <= viewport + tolerance,
           `${label}: 画面から横にはみ出す (${box.left}〜${box.right})`,
@@ -184,7 +190,9 @@ async function checkLayout(page: Page, width: number, expanded = false) {
       }
 
       const rows = (layout: string) =>
-        Array.from(document.querySelectorAll(`[data-layout="${layout}"]`)).filter(visible);
+        Array.from(document.querySelectorAll(`[data-layout="${layout}"]`)).filter((element) =>
+          visible(bounds(element), getComputedStyle(element)),
+        );
       const lines = rows("credit-line");
       const courses = rows("course");
       const candidates = rows("candidate");
@@ -264,18 +272,22 @@ async function checkPopup(popup: Locator, width: number) {
 async function checkAssessmentRequests(page: Page) {
   const files = ["/data/course-types.json", "/data/kdb.json"];
   const requests: string[] = [];
-  page.on("request", (request) => {
+  const listener = (request: Request) => {
     const path = new URL(request.url()).pathname;
     if (files.includes(path)) requests.push(path);
-  });
-
-  await page.locator(selects).nth(2).click();
-  await Promise.all([
-    ...files.map((path) => page.waitForResponse(`**${path}`)),
-    page.getByRole("option", { selected: false, disabled: false }).first().click(),
-  ]);
-  await getGradeSwitch(page).waitFor({ state: "attached" });
-  assert.deepEqual(requests.sort(), files, "専攻の変更1回につき科目と区分を各1回取得する");
+  };
+  page.on("request", listener);
+  try {
+    await page.locator(selects).nth(2).click();
+    await Promise.all([
+      ...files.map((path) => page.waitForResponse(`**${path}`)),
+      page.getByRole("option", { selected: false, disabled: false }).first().click(),
+    ]);
+    await getGradeSwitch(page).waitFor({ state: "attached" });
+    assert.deepEqual(requests.sort(), files, "専攻の変更1回につき科目と区分を各1回取得する");
+  } finally {
+    page.off("request", listener);
+  }
 }
 
 const browser = await launchBrowser();

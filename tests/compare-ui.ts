@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { checkScope, differences, snapshot } from "./ui-diff.ts";
-import { launchBrowser, visitScreens } from "./ui-scenarios.ts";
+import { launchBrowser, visitScreens, type View } from "./ui-scenarios.ts";
 
 const [base, staged] = process.argv.slice(2);
 assert.ok(base && staged, "比較する2つのビルドを指定してください");
@@ -13,18 +13,26 @@ const allowed = new Set(
 const browser = await launchBrowser();
 try {
   const changes = new Map<string, string>();
-  const reference: Awaited<ReturnType<typeof snapshot>>[] = [];
-  await visitScreens(browser, base, async ({ page }) => {
-    reference.push(await snapshot(page));
-  });
-  await visitScreens(browser, staged, async ({ page, state, width }) => {
-    const before = reference.shift();
-    assert.ok(before, "比較する画面の数が異なります");
-    for (const [key, change] of differences(before, await snapshot(page))) {
+  /** @param directory 比較するビルドの公開ディレクトリ
+   * @returns 操作順に記録した画面と表示内容 */
+  async function collect(directory: string) {
+    const screens: { state: View; width: number; content: Awaited<ReturnType<typeof snapshot>> }[] =
+      [];
+    await visitScreens(browser, directory, async ({ page, state, width }) => {
+      screens.push({ state, width, content: await snapshot(page) });
+    });
+    return screens;
+  }
+  const [reference, current] = await Promise.all([collect(base), collect(staged)]);
+  assert.equal(reference.length, current.length, "比較する画面の数が異なります");
+  for (const [index, { state, width, content }] of current.entries()) {
+    const before = reference[index];
+    assert.equal(before.state, state);
+    assert.equal(before.width, width);
+    for (const [key, change] of differences(before.content, content)) {
       if (!changes.has(key)) changes.set(key, `${state} ${width}px  ${change}`);
     }
-  });
-  assert.equal(reference.length, 0, "比較する画面の数が異なります");
+  }
   for (const [key, change] of changes) {
     console.log(allowed.has(key) ? "対象内" : "対象外", key, change);
   }

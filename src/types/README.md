@@ -1,130 +1,28 @@
-# Valibot型定義
+# Valibot の型とスキーマ
 
-このディレクトリには、Valibotベースの型定義とスキーマが含まれています。
+`~/types` から実行時の検証に使うスキーマと、`v.InferOutput` で推論した型を読み込めます。
 
-## 概要
+- `common.ts` は ID、日時、年度、非負数などを定義します。
+- `course/` は開講年度ごとの KdB 科目一覧を定義します。
+- `enrollment/` は TWINS の成績、履修記録、履修計画、プロファイルを定義します。総合評価の「D」は不合格、「-」は未確定です。
+- `requirements/` は卒業要件と充足状況を定義します。カテゴリの下に必修・選択・自由のサブカテゴリがあり、各グループで対象条件（`includeRules`）、代替条件（`alternativeRules`）、除外条件（`excludeRules`）を指定できます。条件には科目名、科目番号の接頭辞、KdB の科目区分を使います。
 
-- **バリデーション**: Valibotスキーマを使用してランタイムバリデーションが可能
-- **JSON Schema生成**: `npm run gen` で自動的にJSON Schemaを生成
-- **型安全性**: TypeScriptの型推論により、スキーマから型を自動生成
-
-## ディレクトリ構成
-
-```
-src/types/
-├── common.ts              # 共通スキーマ（ID、日時など）
-├── requirements/          # 卒業要件関連
-│   ├── group-rule.ts      # グループルール（4種類）
-│   ├── requirement-group.ts
-│   ├── subcategory.ts     # サブカテゴリ（3種類）
-│   ├── category.ts
-│   ├── graduation.ts      # 卒業要件全体
-│   └── status.ts          # 充足状況
-└── enrollment/            # 履修データ関連
-    ├── grade.ts
-    ├── course-record.ts
-    ├── user-profile.ts
-    ├── enrollment-data.ts
-    └── course-plan.ts
-```
-
-## 使用方法
-
-### 型として使用
+## 卒業要件の検証
 
 ```typescript
-import type { GraduationRequirements } from "@/types/requirements/graduation";
-
-const requirements: GraduationRequirements = {
-  id: "req-001",
-  year: 2024,
-  department: "情報科学類",
-  // ...
-};
-```
-
-### バリデーションに使用
-
-```typescript
-import { parse } from "valibot";
-import { GraduationRequirementsSchema } from "@/types/requirements/graduation";
-
-// データをバリデーション
-const result = parse(GraduationRequirementsSchema, data);
-
-// または、安全なパース
 import { safeParse } from "valibot";
+import { GraduationRequirementsSchema, type GraduationRequirements } from "~/types";
+
+declare const data: unknown;
 const result = safeParse(GraduationRequirementsSchema, data);
 if (result.success) {
-  console.log(result.output);
+  const requirements: GraduationRequirements = result.output;
+  console.log(requirements.department);
 } else {
   console.error(result.issues);
 }
 ```
 
-### JSON Schema生成
+`npm run gen` は `schema/requirements.json` だけを生成します。`npm run test:schemas` で生成結果との一致と、`public/data/requirements/` 内の全 JSON がスキーマに適合することを確認できます。
 
-```bash
-npm run gen
-```
-
-生成されたスキーマは `schema/` ディレクトリに出力されます：
-
-- `requirements.json` - 卒業要件スキーマ
-- `requirement_status.json` - 充足状況スキーマ
-- `user_profile.json` - ユーザープロファイルスキーマ
-- `enrollment_data.json` - 履修データスキーマ
-- `course_plan.json` - 履修計画スキーマ
-
-## 既存の型定義との関係
-
-現在、`src/lib/types/` には従来のTypeScript型定義が残っています。
-これらは段階的に廃止される予定です。
-
-**新規コードでは、`src/types/` のValibot定義を使用してください。**
-
-### 移行期間中の使い分け
-
-- **型のみが必要な場合**: どちらでも使用可能（互換性あり）
-- **バリデーションが必要な場合**: `src/types/` のValibot定義を使用
-
-```typescript
-// 既存の型定義
-import type { GraduationRequirements } from "@/lib/types";
-
-// 新しいValibot定義（バリデーション付き）
-import { GraduationRequirementsSchema, type GraduationRequirements } from "@/types/requirements/graduation";
-```
-
-## 型の追加・変更
-
-1. 対応するファイルでスキーマを更新
-2. `npm run gen` でJSON Schemaを再生成
-3. `npm run typecheck` で型エラーがないことを確認
-
-## スキーマの特徴
-
-### ユニオン型のサポート
-
-IncludeRules / ExcludeRules はフラットなオブジェクト構造：
-
-```typescript
-// IncludeRules: 対象科目を定義するルールオブジェクト
-export const IncludeRulesSchema = v.object({
-  courseNames: v.optional(v.array(v.string())),
-  prefixes: v.optional(v.array(v.string())),
-  categories: v.optional(v.array(CategoryEntrySchema)),
-});
-```
-
-### バリデーションルール
-
-- 文字列の最小長チェック
-- 数値の範囲チェック（最小値・最大値）
-- ISO 8601日時フォーマットチェック
-- 必須フィールドとオプショナルフィールドの区別
-
-## 参考
-
-- [Valibot公式ドキュメント](https://valibot.dev/)
-- [JSON Schema変換](https://valibot.dev/guides/methods/#tojsonschema)
+ファイル取り込み時は旧形式との互換性のため、未指定の `version` は `1.0.0`、`totalCredits` は 0 として扱います。個別の必修・選択要件は引き続き判定します。ID と作成・更新日時は保存時に採番・設定します。

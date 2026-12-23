@@ -4,6 +4,7 @@ import csv
 from functools import lru_cache
 import html
 import io
+from itertools import chain, pairwise
 import json
 import re
 import time
@@ -67,19 +68,19 @@ def sections(data):
     """公式CSVの区分見出しごとに、TWINSと共通の科目番号を返す。"""
     result = {}
     current = None
-    rows = list(csv.reader(io.StringIO(data.decode("cp932"))))
-    for i, row in enumerate(rows):
+    rows = csv.reader(io.StringIO(data.decode("cp932")))
+    for line, (row, following) in enumerate(pairwise(chain(rows, [[]])), 1):
         if not row:
             continue
         if row[0] == "科目番号":
             continue
-        if i + 1 < len(rows) and rows[i + 1][:1] == ["科目番号"]:
+        if following[:1] == ["科目番号"]:
             # 見出しに含まれる学類名のカンマはCSVで引用されていない。
             current = result.setdefault(normalize(",".join(row)), set())
         elif current is not None and re.fullmatch(r"[A-Za-z0-9]+", row[0]):
             current.add(row[0])
         else:
-            raise ValueError(f"認識できないCSV行 {i + 1}: {row[0][:60]}")
+            raise ValueError(f"認識できないCSV行 {line}: {row[0][:60]}")
     if not result:
         raise ValueError("科目区分がありません")
     return result
@@ -91,7 +92,10 @@ class Kdb:
         self.client = build_opener(HTTPCookieProcessor())
         self.client.addheaders = [("Accept-Language", "ja"), ("User-Agent", "tokutan KdB category generator")]
         page = self.request().decode()
-        self.year = re.search(r'id="txtFy"[^>]*value="(\d{4})"', page)[1]
+        match = re.search(r'id="txtFy"[^>]*value="(\d{4})"', page)
+        if match is None:
+            raise ValueError("公開検索画面から年度を取得できません")
+        self.year = match[1]
 
     def request(self, **fields):
         """日本語版の公開検索フォームに問い合わせ、応答をバイト列で返す。"""
@@ -158,12 +162,17 @@ class Kdb:
         return result
 
 
-def validate_years(records, master, latest):
-    """片方だけ年度が欠落したり、別の年度の科目を参照したりする更新を拒否する。"""
+def validate_year_keys(records, master, latest):
+    """科目一覧と区分のどちらにも対象外の年度や欠落がないことを確認する。"""
     expected = {str(y) for y in range(FIRST_YEAR, int(latest) + 1)}
     if not expected or set(records) != expected or set(master) != expected:
         raise ValueError("年度が不足しています")
-    for year in sorted(expected):
+
+
+def validate_years(records, master, latest):
+    """対象年度の過不足と各年度内の科目参照を検査する。"""
+    validate_year_keys(records, master, latest)
+    for year in sorted(records):
         validate(records[year], master[year])
 
 
@@ -176,7 +185,7 @@ def generate_all(kdb):
         master[key] = kdb.generate(key)
         validate(records[key], master[key])
         print(f"{year}年度 {len(records[key])}科目", flush=True)
-    validate_years(records, master, kdb.year)
+    validate_year_keys(records, master, kdb.year)
     return records, master
 
 
@@ -187,16 +196,27 @@ def check_previous_years(previous, records):
         raise ValueError(f"配信済みの年度が欠落しています: {sorted(missing)}")
 
 
+def write_json(path, value, **options):
+    """両方の書き出しが済むまで配信ファイルを置換せず、一時ファイルのパスを返す。"""
+    tmp = path.with_suffix(".json.tmp")
+    with tmp.open("w", encoding="utf-8") as stream:
+        json.dump(value, stream, ensure_ascii=False, **options)
+        stream.write("\n")
+    return tmp
+
+
 def write_data(records, master):
     """検証済みの年度別情報を既存の配信ファイル2件にまとめる。"""
     data = OUTPUT / "kdb.json"
     types = OUTPUT / "course-types.json"
-    data_tmp = data.with_suffix(".json.tmp")
-    types_tmp = types.with_suffix(".json.tmp")
-    data_tmp.write_text(json.dumps(records, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    types_tmp.write_text(json.dumps(master, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    data_tmp.replace(data)
-    types_tmp.replace(types)
+    try:
+        data_tmp = write_json(data, records, separators=(",", ":"))
+        types_tmp = write_json(types, master, indent=2)
+        data_tmp.replace(data)
+        types_tmp.replace(types)
+    finally:
+        for path in (data, types):
+            path.with_suffix(".json.tmp").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

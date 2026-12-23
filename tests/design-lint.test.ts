@@ -10,6 +10,9 @@ test("JSXの書体・余白・色の直接指定を検出し、グラフの動�
       '<span class={cn("text-sm", active && "text-primary")} />',
       '<span style={{ "background-color": getCategoryColor(name) }} />',
       '<div style={{ width: progress(), "--gap": value }} />',
+      "<span style={{ color: `var(--primary)` }} />",
+      "<span style={{ color: `rgb(${channels})` }} />",
+      "<svg stroke={`#${hex}`} />",
       '<svg fill="currentColor" />',
     ].map((code) => ({ code, filename: "example.tsx" })),
     invalid: [
@@ -20,6 +23,9 @@ test("JSXの書体・余白・色の直接指定を検出し、グラフの動�
       ['<div style={{ ["padding-top"]: 6 }} />', "layout"],
       ['<Card style={{ columnGap: "12px" }} />', "layout"],
       ['<div style={{ backgroundColor: "#eee" }} />', "color"],
+      ["<div style={{ color: `#ffffff` }} />", "color"],
+      ["<div style={`color: #fff`} />", "raw"],
+      ["<svg fill={`rgb(255 0 0)`} />", "color"],
       ['<svg stroke="rgb(255 0 0)" />', "color"],
     ].map(([code, messageId]) => ({ code, filename: "example.tsx", errors: [{ messageId }] })),
   });

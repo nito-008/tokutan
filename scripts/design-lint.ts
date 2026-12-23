@@ -7,6 +7,24 @@ const layoutProperty =
 const colorProperty = /^(?:color|background|.*-color|fill|stroke)$/;
 const colorValue = /^(?:#[\da-f]{3,8}\b|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\()/i;
 
+/**
+ * @param value JSX属性またはスタイルの値
+ * @returns 実行時の計算を含まない色の直接指定かどうか
+ */
+function isStaticColor(value: {
+  type: string;
+  value?: unknown;
+  expressions?: readonly unknown[];
+  quasis?: readonly { value: { cooked?: string | null } }[];
+}): boolean {
+  if (value.type === "Literal") return colorValue.test(String(value.value));
+  return (
+    value.type === "TemplateLiteral" &&
+    value.expressions?.length === 0 &&
+    colorValue.test(value.quasis?.[0].value.cooked ?? "")
+  );
+}
+
 const noInlineDesign: Rule = {
   meta: {
     type: "problem",
@@ -30,11 +48,7 @@ const noInlineDesign: Rule = {
         const value =
           node.value.type === "JSXExpressionContainer" ? node.value.expression : node.value;
         if (name !== "style") {
-          if (
-            colorProperty.test(name) &&
-            value.type === "Literal" &&
-            colorValue.test(String(value.value))
-          ) {
+          if (colorProperty.test(name) && isStaticColor(value)) {
             context.report({ node, messageId: "color" });
           }
           return;
@@ -58,11 +72,7 @@ const noInlineDesign: Rule = {
           const property = raw.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
           if (layoutProperty.test(property)) {
             context.report({ node: key, messageId: "layout" });
-          } else if (
-            colorProperty.test(property) &&
-            prop.value.type === "Literal" &&
-            colorValue.test(String(prop.value.value))
-          ) {
+          } else if (colorProperty.test(property) && isStaticColor(prop.value)) {
             context.report({ node: prop.value, messageId: "color" });
           }
         }

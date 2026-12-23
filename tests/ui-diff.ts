@@ -11,12 +11,16 @@ export async function snapshot(page: Page): Promise<Snapshot> {
     const result: Record<string, string[]> = {};
     const regions =
       "[data-layout],header,main,footer,summary,[role=dialog],[role=listbox],[role=alert],h1,h2,h3,h4,h5,h6";
+    const rootTops = new Map<Element, number>();
+    rootTops.set(document.body, document.body.getBoundingClientRect().top);
     const boundaries = new Map<Element, DOMRect[]>();
     for (const child of document.querySelectorAll(regions)) {
       if (!child.checkVisibility()) continue;
       const parent = child.parentElement?.closest(regions) ?? document.body;
       const boxes = boundaries.get(parent) ?? [];
-      boxes.push(child.getBoundingClientRect());
+      const rect = child.getBoundingClientRect();
+      rootTops.set(child, rect.top);
+      boxes.push(rect);
       boundaries.set(parent, boxes);
     }
     const walker = document.createTreeWalker(
@@ -24,18 +28,32 @@ export async function snapshot(page: Page): Promise<Snapshot> {
       NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
     );
     const range = document.createRange();
+    /** @param el 要素またはテキストの親
+     * @returns 可視要素の書式と所属領域 */
+    function inspect(el: Element) {
+      // 閉じた details の内側でも getClientRects は矩形を返す場合がある。
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
+      const style = getComputedStyle(el);
+      if (style.clip !== "auto" || style.clipPath !== "none") return;
+      const root = el.closest(regions) ?? document.body;
+      const region =
+        root.getAttribute("data-layout") || root.getAttribute("role") || root.localName;
+      return { style, root, region };
+    }
+    let previous: Element | undefined;
+    let cached: ReturnType<typeof inspect>;
     while (walker.nextNode()) {
       const node = walker.currentNode;
       const text = node.nodeType === Node.TEXT_NODE;
       if (text && !node.textContent?.trim()) continue;
       const el = node instanceof Element ? node : node.parentElement;
-      // 閉じた details の内側でも getClientRects は矩形を返す場合がある。
-      if (!el?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-      const style = getComputedStyle(el);
-      if (style.clip !== "auto") continue;
-      const root = el.closest(regions) ?? document.body;
-      const region =
-        root.getAttribute("data-layout") || root.getAttribute("role") || root.localName;
+      if (!el) continue;
+      if (previous !== el) {
+        previous = el;
+        cached = inspect(el);
+      }
+      if (!cached) continue;
+      const { style, root, region } = cached;
       const record = (kind: string, ...values: unknown[]) => {
         const entries = (result[region + "." + kind] ??= []);
         const value = JSON.stringify(values);
@@ -45,7 +63,7 @@ export async function snapshot(page: Page): Promise<Snapshot> {
       };
       // 上の領域の行数に引きずられないよう、同じ列の直前の領域からの距離を測る。
       const position = (box: DOMRect) => {
-        let top = root.getBoundingClientRect().top;
+        let top = rootTops.get(root) ?? root.getBoundingClientRect().top;
         for (const other of boundaries.get(root) ?? []) {
           if (
             other.bottom > top &&

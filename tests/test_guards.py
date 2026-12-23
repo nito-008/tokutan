@@ -134,11 +134,17 @@ if (read(stage, 'visual.txt') === 'broken') throw new Error('UI comparison faile
             self.assertIn(expected, result.stderr)
 
     def test_no_extra_ref_or_deletion(self):
+        """承認した更新に別コミットや削除を続けても送信全体を拒否する。"""
+        previous = self.git("rev-parse", "HEAD")
+        self.git("commit", "--allow-empty", "-qm", "next")
         head = self.git("rev-parse", "HEAD")
         zero = "0" * len(head)
-        for local in [head, zero]:
-            result = subprocess.run([str(self.repo / ".husky/pre-push")], cwd=self.repo,
-                                    env=self.env | {"TOKUTAN_APPROVED_PUSH": head},
-                                    capture_output=True, text=True,
-                                    input=f"HEAD {local} refs/heads/main {zero}\n")
-            self.assertEqual(result.returncode == 0, local == head, result.stderr)
+        approved = f"HEAD {head} refs/heads/main {zero}\n"
+        extra = f"refs/heads/other {previous} refs/heads/other {zero}\n"
+        deletion = f"(delete) {zero} refs/heads/other {previous}\n"
+        for updates in [approved, deletion, approved + extra, approved + deletion]:
+            with self.subTest(updates=updates):
+                result = subprocess.run([str(self.repo / ".husky/pre-push")], cwd=self.repo,
+                                        env=self.env | {"TOKUTAN_APPROVED_PUSH": head},
+                                        capture_output=True, text=True, input=updates)
+                self.assertEqual(result.returncode == 0, updates == approved, result.stderr)
