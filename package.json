@@ -3,6 +3,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 3000",
+    "storybook": "storybook dev --host localhost --port 6006 --ci --disable-telemetry --no-version-updates",
+    "build-storybook": "storybook build --disable-telemetry",
     "build": "vite build",
     "start": "vite preview",
     "format": "oxfmt --write .",
@@ -53,10 +55,13 @@
     "oxlint": "1.98.0",
     "oxlint-tailwindcss": "1.17.4",
     "playwright-core": "1.66.1",
+    "storybook": "11.1.0",
+    "storybook-solidjs-vite": "11.0.3",
     "tailwindcss": "4.3.5",
     "tsx": "4.23.16",
     "typescript": "7.1.2",
     "vite": "8.4.4",
+    "vite-plugin-solid": "2.11.17",
     "vitest": "5.1.2",
     "wrangler": "4.176.0"
   },

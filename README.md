@@ -36,6 +36,10 @@
 
 `.node-version` に指定した Node.js 26 と Python 3 を使用します。`npm ci --ignore-scripts` で依存関係を導入し、`npm run hooks` で[開発時の検査](docs/development.md)を有効にします。`npm run dev` で開発サーバーを起動します。`npm run check` は整形の確認、Lint、型検査を並列で実行します。`npm test` は判定ロジックとデータ、スキーマを検証します。
 
+### Storybook
+
+`npm run storybook` で起動し、[http://localhost:6006/](http://localhost:6006/) を開きます。サイドバーの「卒業要件判定」から履修状況を選び、Controls の「主専攻」で全5主専攻を切り替えられます。架空の履修例を配布データと実際の判定ロジックで評価するため、CSVの取り込みは不要です。`npm run build-storybook` で静的ビルドを生成できます。
+
 ## KdBの更新
 
 [筑波大学の公式KdB](https://kdb.tsukuba.ac.jp/)の2024年度から初期表示年度までを毎回取得します。全科目CSVから `public/data/kdb.json` を、学群の要件別CSVから `public/data/course-types.json` を生成します。両方のJSONは開講年度をキーに持ち、同じ年度どうしで検証します。TWINSの履修記録との照合には「開講年度」と「科目番号」を使います。「科目コード」は同じ授業でも異なる場合があります。
