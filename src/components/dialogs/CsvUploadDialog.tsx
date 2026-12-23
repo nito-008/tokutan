@@ -10,6 +10,7 @@ import {
   type ValidationResult,
   validateTwinsCourses,
 } from "~/lib/parsers/twins-csv";
+import { cn } from "~/lib/utils";
 import { useAppStateActions } from "~/stores/appState";
 import type { TwinsCourse } from "~/types";
 import { Button } from "../ui/button";
@@ -99,7 +100,12 @@ export const CsvUploadDialog: Component = () => {
 
   return (
     <>
-      <Button variant="outline" onClick={handleReupload}>
+      <Button
+        variant="outline"
+        size="lg"
+        class="w-full lg:w-auto lg:shrink-0"
+        onClick={handleReupload}
+      >
         <FilePlusCorner />
         <span>成績データを選択</span>
       </Button>
@@ -107,64 +113,66 @@ export const CsvUploadDialog: Component = () => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>成績データを選択</DialogTitle>
-            <DialogDescription>
+            <DialogDescription as="div">
               <p>TWINSからダウンロードしたCSVファイルをアップロードしてください</p>
               <p>※成績データはサーバーには送信されません。処理は全てローカルで行われます。</p>
             </DialogDescription>
           </DialogHeader>
 
+          <input
+            ref={(element) => {
+              fileInputRef = element;
+            }}
+            type="file"
+            class="hidden"
+            onChange={handleFileInput}
+          />
+
           <button
             type="button"
-            class={`
-            border-2 border-dashed rounded-lg p-8 text-center cursor-pointer
-            transition-colors w-full
-            ${
+            aria-label={
+              isLoading()
+                ? "読み込み中..."
+                : "CSVファイルをドラッグ＆ドロップ または クリックしてファイルを選択"
+            }
+            class={cn(
+              "flex w-full min-w-0 cursor-pointer flex-col items-center gap-4 rounded-lg border-2 border-dashed p-4 text-center transition-colors sm:p-8",
               isDragging()
                 ? "border-primary bg-primary/5"
-                : "border-muted-foreground/25 hover:border-primary/50"
-            }
-          `}
+                : "border-muted-foreground/25 hover:border-primary/50",
+            )}
             onDrop={handleDrop}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onClick={handleClick}
           >
-            <input
-              ref={(element) => {
-                fileInputRef = element;
-              }}
-              type="file"
-              class="hidden"
-              onChange={handleFileInput}
-            />
-
             <Show
               when={isLoading()}
               fallback={
                 <>
-                  <div class="mb-4">
-                    <FolderOpen class="size-12 mx-auto text-muted-foreground" />
-                  </div>
-                  <p class="text-lg font-medium mb-2">CSVファイルをドラッグ＆ドロップ</p>
-                  <p class="text-sm text-muted-foreground">または クリックしてファイルを選択</p>
+                  <FolderOpen class="size-12 text-muted-foreground" aria-hidden="true" />
+                  <span class="flex flex-col gap-2">
+                    <span class="text-lg font-medium">CSVファイルをドラッグ＆ドロップ</span>
+                    <span class="text-sm text-muted-foreground">
+                      または クリックしてファイルを選択
+                    </span>
+                  </span>
                 </>
               }
             >
-              <div class="mb-4">
-                <Loader class="size-12 mx-auto text-muted-foreground animate-spin" />
-              </div>
-              <p>読み込み中...</p>
+              <Loader class="size-12 text-muted-foreground animate-spin" aria-hidden="true" />
+              <span>読み込み中...</span>
             </Show>
           </button>
 
           <Show when={error()}>
-            <Alert variant="destructive" class="mt-4">
+            <Alert variant="destructive">
               <AlertDescription>{error()}</AlertDescription>
             </Alert>
           </Show>
 
-          <div class="mt-6 text-sm text-muted-foreground">
-            <p class="font-medium mb-2">CSVファイルの取得方法:</p>
+          <div class="flex flex-col gap-2 text-sm text-muted-foreground">
+            <p class="font-medium">CSVファイルの取得方法:</p>
             <ol class="list-decimal list-inside space-y-1">
               <li>TWINSにログイン</li>
               <li>「成績」→「成績照会」を選択</li>

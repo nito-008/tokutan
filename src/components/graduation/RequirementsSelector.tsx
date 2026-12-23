@@ -176,67 +176,77 @@ export const RequirementsSelector: Component = () => {
   );
 
   return (
-    <Show when={!isLoading()} fallback={<div class="h-10 animate-pulse bg-muted rounded-md" />}>
-      <div class="flex items-center gap-3 flex-wrap">
-        <span class="text-sm font-medium text-foreground whitespace-nowrap">卒業要件:</span>
+    <Show
+      when={!isLoading()}
+      fallback={<div class="h-control w-full animate-pulse bg-muted rounded-lg lg:flex-1" />}
+    >
+      <div class="flex w-full min-w-0 flex-col gap-4 lg:flex-1 lg:flex-row">
+        <span class="text-sm font-medium text-foreground whitespace-nowrap lg:self-center">
+          卒業要件:
+        </span>
 
-        <Select
-          value={selectedYearOption()}
-          onChange={handleYearChange}
-          options={yearOptions()}
-          optionValue="value"
-          placeholder="入学年度を選択"
-          itemComponent={(selectProps) => (
-            <SelectItem item={selectProps.item}>{selectProps.item.rawValue.label}</SelectItem>
-          )}
-        >
-          <SelectTrigger class="w-32">
-            <SelectValue<YearOption>>
-              {(state) => state.selectedOption()?.label || "入学年度を選択"}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent />
-        </Select>
-
-        <Show when={selectedYear()}>
+        <div class="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row">
           <Select
-            value={selectedDepartmentOption()}
-            onChange={handleDepartmentChange}
-            options={departmentOptions()}
+            class="w-full sm:w-40 sm:shrink-0"
+            value={selectedYearOption()}
+            onChange={handleYearChange}
+            options={yearOptions()}
             optionValue="value"
-            placeholder="学類を選択"
+            placeholder="入学年度を選択"
             itemComponent={(selectProps) => (
               <SelectItem item={selectProps.item}>{selectProps.item.rawValue.label}</SelectItem>
             )}
           >
-            <SelectTrigger class="w-40">
-              <SelectValue<DepartmentOption>>
-                {(state) => state.selectedOption()?.label || "学類を選択"}
+            <SelectTrigger aria-label="入学年度" title={selectedYearOption()?.label}>
+              <SelectValue<YearOption>>
+                {(state) => state.selectedOption()?.label || "入学年度を選択"}
               </SelectValue>
             </SelectTrigger>
             <SelectContent />
           </Select>
-        </Show>
 
-        <Show when={selectedDepartment() && showMajorSelect()}>
-          <Select
-            value={selectedMajorOption()}
-            onChange={handleMajorChange}
-            options={majorOptions()}
-            optionValue="value"
-            placeholder="専攻を選択"
-            itemComponent={(selectProps) => (
-              <SelectItem item={selectProps.item}>{selectProps.item.rawValue.label}</SelectItem>
-            )}
-          >
-            <SelectTrigger class="w-64">
-              <SelectValue<MajorOption>>
-                {(state) => state.selectedOption()?.label || "専攻を選択"}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent />
-          </Select>
-        </Show>
+          <Show when={selectedYear()}>
+            <Select
+              class="w-full min-w-0 sm:flex-2"
+              value={selectedDepartmentOption()}
+              onChange={handleDepartmentChange}
+              options={departmentOptions()}
+              optionValue="value"
+              placeholder="学類を選択"
+              itemComponent={(selectProps) => (
+                <SelectItem item={selectProps.item}>{selectProps.item.rawValue.label}</SelectItem>
+              )}
+            >
+              <SelectTrigger aria-label="学類" title={selectedDepartmentOption()?.label}>
+                <SelectValue<DepartmentOption>>
+                  {(state) => state.selectedOption()?.label || "学類を選択"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent />
+            </Select>
+          </Show>
+
+          <Show when={selectedDepartment() && showMajorSelect()}>
+            <Select
+              class="w-full min-w-0 sm:flex-3"
+              value={selectedMajorOption()}
+              onChange={handleMajorChange}
+              options={majorOptions()}
+              optionValue="value"
+              placeholder="専攻を選択"
+              itemComponent={(selectProps) => (
+                <SelectItem item={selectProps.item}>{selectProps.item.rawValue.label}</SelectItem>
+              )}
+            >
+              <SelectTrigger aria-label="専攻" title={selectedMajorOption()?.label}>
+                <SelectValue<MajorOption>>
+                  {(state) => state.selectedOption()?.label || "専攻を選択"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent />
+            </Select>
+          </Show>
+        </div>
       </div>
     </Show>
   );

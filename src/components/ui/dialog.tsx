@@ -52,7 +52,7 @@ const DialogContent = <T extends ValidComponent = "div">(
       <DialogOverlay />
       <DialogPrimitive.Content
         class={cn(
-          "fixed left-1/2 top-1/2 z-50 grid max-h-screen w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto border bg-background p-6 shadow-lg duration-200 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 sm:rounded-lg",
+          "fixed left-1/2 top-1/2 z-50 grid grid-cols-1 max-h-dvh w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto border bg-background p-6 shadow-lg duration-200 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 sm:rounded-lg",
           props.class,
         )}
         {...rest}
@@ -81,9 +81,7 @@ const DialogContent = <T extends ValidComponent = "div">(
 
 const DialogHeader: Component<ComponentProps<"div">> = (props) => {
   const [, rest] = splitProps(props, ["class"]);
-  return (
-    <div class={cn("flex flex-col space-y-1.5 text-center sm:text-left", props.class)} {...rest} />
-  );
+  return <div class={cn("flex flex-col gap-2 text-center sm:text-left", props.class)} {...rest} />;
 };
 
 const DialogFooter: Component<ComponentProps<"div">> = (props) => {
@@ -106,7 +104,7 @@ const DialogTitle = <T extends ValidComponent = "h2">(
   const [, rest] = splitProps(props as DialogTitleProps, ["class"]);
   return (
     <DialogPrimitive.Title
-      class={cn("text-lg font-semibold leading-none tracking-tight", props.class)}
+      class={cn("text-lg font-semibold tracking-tight", props.class)}
       {...rest}
     />
   );

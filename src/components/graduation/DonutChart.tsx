@@ -103,15 +103,15 @@ export const DonutChart: Component<DonutChartProps> = (props) => {
   const percentage = () => formatCreditPercentage(props.totalEarned, props.totalRequired);
 
   return (
-    <div class="relative w-64 h-64 mx-auto">
+    <div class="relative mx-auto aspect-square w-full max-w-64">
       <canvas
         ref={(element) => {
           canvasRef = element;
         }}
       />
       <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <span class="text-3xl font-bold">{percentage()}</span>
-        <span class="text-sm text-muted-foreground">
+        <span class="text-3xl font-bold whitespace-nowrap tabular-nums">{percentage()}</span>
+        <span class="text-sm whitespace-nowrap tabular-nums text-muted-foreground">
           {props.totalEarned}/{props.totalRequired}単位
         </span>
       </div>

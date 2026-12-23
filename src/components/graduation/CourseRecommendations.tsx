@@ -6,6 +6,7 @@ import type {
   RecommendationInput,
   Recommendations,
 } from "~/lib/requirements/recommendations.worker";
+import { CourseRow } from "./CourseRow";
 
 export const CourseRecommendations: Component<{ input: RecommendationInput }> = (props) => {
   const [results, setResults] = createSignal<Recommendations>();
@@ -48,6 +49,7 @@ export const CourseRecommendations: Component<{ input: RecommendationInput }> = 
 
   return (
     <details
+      data-layout="recommendations"
       class="group rounded-lg border bg-muted/30 text-sm"
       onToggle={(event) => {
         if (event.currentTarget.open) search();
@@ -58,7 +60,7 @@ export const CourseRecommendations: Component<{ input: RecommendationInput }> = 
         不足を補う履修候補
         <ChevronDown class="ml-auto size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <div class="space-y-3 px-4 pb-4" aria-live="polite">
+      <div class="space-y-4 px-4 pb-4" aria-live="polite">
         <Show
           when={results()}
           fallback={
@@ -78,14 +80,14 @@ export const CourseRecommendations: Component<{ input: RecommendationInput }> = 
                 </p>
               }
             >
-              <p class="text-xs leading-relaxed text-muted-foreground">
+              <p class="text-xs text-muted-foreground">
                 履修中の科目をすべて修得した場合に残る不足です。各候補は1科目ずつ加えて判定しています。
                 開講時期や履修条件は
                 <a
                   href="https://kdb.tsukuba.ac.jp/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="inline-flex items-center gap-0.5 underline underline-offset-2"
+                  class="inline-flex items-center gap-1 underline underline-offset-2"
                 >
                   {year()}年度のKdB
                   <ArrowUpRight class="size-3" aria-hidden="true" />
@@ -94,9 +96,9 @@ export const CourseRecommendations: Component<{ input: RecommendationInput }> = 
               </p>
               <For each={rows()}>
                 {(row) => (
-                  <section class="border-t pt-3">
-                    <h4 class="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 font-medium">
-                      <span class="min-w-0 [overflow-wrap:anywhere]">{row.label}</span>
+                  <section class="space-y-2 border-t pt-3">
+                    <h4 class="grid grid-cols-label-value items-baseline gap-x-2 font-medium">
+                      <span class="min-w-0 wrap-anywhere">{row.label}</span>
                       <span class="credit-missing whitespace-nowrap text-xs font-semibold">
                         あと{row.missingCredits}単位
                       </span>
@@ -111,12 +113,8 @@ export const CourseRecommendations: Component<{ input: RecommendationInput }> = 
                         }
                       >
                         {(course) => (
-                          <li class="flex flex-wrap items-baseline gap-x-3">
-                            <span>{course.name}</span>
-                            <span class="text-xs text-muted-foreground">{course.id}</span>
-                            <span class="ml-auto whitespace-nowrap text-xs tabular-nums">
-                              {course.credits}単位
-                            </span>
+                          <li>
+                            <CourseRow name={course.name} id={course.id} credits={course.credits} />
                           </li>
                         )}
                       </For>

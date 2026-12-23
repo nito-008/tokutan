@@ -3,7 +3,7 @@ import type { Component } from "solid-js";
 export const Footer: Component = () => {
   return (
     <footer class="border-t bg-background">
-      <div class="container mx-auto px-4 py-4 text-center text-sm text-muted-foreground flex flex-wrap gap-3 justify-center">
+      <div class="page-container flex flex-wrap justify-center gap-x-6 gap-y-2 py-6 text-center text-sm text-muted-foreground wrap-anywhere">
         <p class="w-full">
           <a
             href="https://www.tsukuba.ac.jp/education/ug-courses-directory/2024.html"

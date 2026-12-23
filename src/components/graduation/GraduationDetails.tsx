@@ -22,10 +22,10 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
   const totals = createMemo(() => creditTotals(status()));
 
   return (
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
       <Card class="lg:col-span-1">
         <CardHeader>
-          <CardTitle class="text-xl sm:text-2xl flex items-center gap-2">
+          <CardTitle>
             <Show
               when={status().isGraduationEligible}
               fallback={
@@ -33,9 +33,10 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
                   when={remainingCredits() > 0}
                   fallback={<span class="credit-missing">単位の内訳が未達です</span>}
                 >
-                  <span>
-                    合計{status().totalRequiredCredits}単位まであと{remainingCredits()}単位
-                  </span>
+                  <>
+                    <span class="inline-block">合計{status().totalRequiredCredits}単位まで</span>
+                    <span class="inline-block">あと{remainingCredits()}単位</span>
+                  </>
                 </Show>
               }
             >
@@ -45,11 +46,13 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
           <Show when={status().totalInProgressCredits > 0}>
             <p class="text-sm text-muted-foreground">
               履修中の
-              <span class="credit-pending font-semibold">
+              <span class="credit-pending font-semibold whitespace-nowrap">
                 {status().totalInProgressCredits}単位
               </span>
               を含めると
-              {status().totalEarnedCredits + status().totalInProgressCredits}単位
+              <span class="whitespace-nowrap">
+                {status().totalEarnedCredits + status().totalInProgressCredits}単位
+              </span>
             </p>
           </Show>
           <Show
@@ -71,16 +74,18 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
           />
 
           {/* 凡例 */}
-          <div class="mt-4 space-y-2">
+          <div class="flex flex-col gap-2">
             <For each={status().categoryStatuses}>
               {(cat) => (
-                <div class="flex items-center gap-2 text-sm">
-                  <div
-                    class="w-3 h-3 rounded"
-                    style={{ "background-color": getCategoryColor(cat.categoryName) }}
-                  />
-                  <span>{cat.categoryName}</span>
-                  <span class="ml-auto text-muted-foreground">
+                <div class="flex items-start gap-2 text-sm">
+                  <span class="line-icon">
+                    <span
+                      class="size-3 rounded"
+                      style={{ "background-color": getCategoryColor(cat.categoryName) }}
+                    />
+                  </span>
+                  <span class="min-w-0 grow wrap-anywhere">{cat.categoryName}</span>
+                  <span class="shrink-0 whitespace-nowrap tabular-nums text-muted-foreground">
                     {cat.earnedCredits}/{cat.requiredCredits}
                   </span>
                 </div>
@@ -88,10 +93,14 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
             </For>
             {/* 未取得の凡例アイテム */}
             <Show when={remainingCredits() > 0}>
-              <div class="flex items-center gap-2 text-sm">
-                <div class="w-3 h-3 rounded" style={{ "background-color": remainingColor }} />
-                <span>未取得</span>
-                <span class="ml-auto text-muted-foreground">{remainingCredits()}</span>
+              <div class="flex items-start gap-2 text-sm">
+                <span class="line-icon">
+                  <span class="size-3 rounded" style={{ "background-color": remainingColor }} />
+                </span>
+                <span class="min-w-0 grow wrap-anywhere">未取得</span>
+                <span class="shrink-0 whitespace-nowrap tabular-nums text-muted-foreground">
+                  {remainingCredits()}
+                </span>
               </div>
             </Show>
           </div>
@@ -99,7 +108,7 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
       </Card>
 
       <Card class="lg:col-span-2">
-        <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+        <CardHeader class="flex-row flex-wrap items-center justify-between">
           <Switch
             checked={!props.showGrades}
             onChange={(checked) => props.onShowGradesChange(!checked)}
@@ -109,11 +118,11 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
             <SwitchControl />
           </Switch>
         </CardHeader>
-        <CardContent class="space-y-4">
-          <div class="space-y-2 text-sm font-medium sm:space-y-0 sm:grid sm:grid-cols-3 sm:divide-x">
+        <CardContent class="@container">
+          <div class="grid grid-cols-1 gap-y-2 text-sm font-medium @2xl:grid-cols-3 @2xl:divide-x">
             <For each={totals()}>
               {(total) => (
-                <div class="sm:px-4 sm:first:pl-0 sm:last:pr-0">
+                <div class="min-w-0 @2xl:px-4 @2xl:first:pl-0 @2xl:last:pr-0">
                   <CreditLine
                     label={total.label === "合計" ? total.label : total.label + "計"}
                     credits={total}

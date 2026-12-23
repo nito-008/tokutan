@@ -19,10 +19,18 @@ export const CreditLine: Component<CreditLineProps> = (props) => {
   };
 
   return (
-    <span class="@container w-full min-w-0">
-      <span class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-left @sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-        <span class="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">{props.label}</span>
-        <span class="whitespace-nowrap text-right text-sm tabular-nums @sm:col-start-3">
+    <span class="@container block w-full min-w-0">
+      <span
+        data-layout="credit-line"
+        class="grid grid-cols-label-value items-baseline gap-x-2 gap-y-1 text-left @sm:grid-cols-credit"
+      >
+        <span data-field="label" class="min-w-0 whitespace-pre-line text-balance wrap-anywhere">
+          {props.label}
+        </span>
+        <span
+          data-field="credits"
+          class="whitespace-nowrap text-right text-sm tabular-nums @sm:col-start-3"
+        >
           <span class="sr-only">修得済み</span>
           <span class="font-semibold">{props.credits.earnedCredits}</span>
           <Show when={props.credits.inProgressCredits > 0}>
@@ -43,7 +51,8 @@ export const CreditLine: Component<CreditLineProps> = (props) => {
         <Show when={warning()}>
           {(text) => (
             <span
-              class="credit-missing col-span-full justify-self-end whitespace-nowrap rounded-md bg-destructive/10 px-2 py-1 text-xs font-bold tabular-nums @sm:col-span-1 @sm:col-start-2 @sm:row-start-1"
+              data-field="warning"
+              class="credit-missing col-span-full justify-self-end whitespace-nowrap rounded-md bg-destructive/10 min-h-6 inline-flex items-center px-2 text-xs font-bold tabular-nums @sm:col-span-1 @sm:col-start-2 @sm:row-start-1"
               title={
                 creditShortage(props.credits) > 0
                   ? "履修中の単位を差し引いた不足分"

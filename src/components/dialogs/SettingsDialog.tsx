@@ -164,7 +164,7 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
 
   return (
     <Dialog open={props.open} onOpenChange={handleOpenChange}>
-      <DialogContent class="max-w-2xl max-h-[85vh] overflow-y-auto">
+      <DialogContent class="max-w-2xl max-h-dialog">
         <DialogHeader>
           <DialogTitle>設定</DialogTitle>
         </DialogHeader>
@@ -179,16 +179,16 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
           onChange={handleFileChange}
         />
 
-        <div class="space-y-4 mt-4">
+        <div class="grid grid-cols-1 gap-4">
           <Show when={error()}>
             <Alert variant="destructive">
               <AlertDescription>{error()}</AlertDescription>
             </Alert>
           </Show>
 
-          <div class="border rounded-lg p-4">
-            <h4 class="font-medium mb-2">卒業要件をインポート</h4>
-            <p class="text-sm text-muted-foreground mb-3">
+          <div class="grid grid-cols-1 justify-items-start gap-2 border rounded-lg p-4">
+            <h4 class="font-medium">卒業要件をインポート</h4>
+            <p class="text-sm text-muted-foreground">
               卒業要件ファイルをインポートします。他のデータには影響しません。
             </p>
             <Button variant="outline" onClick={handleFileSelect} disabled={isImporting()}>
@@ -196,16 +196,16 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
             </Button>
           </div>
 
-          <div class="border rounded-lg p-4">
-            <h4 class="font-medium mb-2">卒業要件をエクスポート</h4>
-            <p class="text-sm text-muted-foreground mb-3">
+          <div class="grid grid-cols-1 justify-items-start gap-2 border rounded-lg p-4">
+            <h4 class="font-medium">卒業要件をエクスポート</h4>
+            <p class="text-sm text-muted-foreground">
               特定の卒業要件のみをエクスポートします。他の人と共有できます。
             </p>
             {requirements().length === 0 ? (
               <p class="text-sm text-muted-foreground">卒業要件がありません</p>
             ) : (
-              <div class="space-y-3">
-                <div class="flex items-center gap-2 flex-wrap">
+              <div class="min-w-0 space-y-4">
+                <div class="flex flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:max-w-full">
                   <Select
                     value={selectedExportYearOption()}
                     onChange={handleExportYearChange}
@@ -218,7 +218,7 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
                       </SelectItem>
                     )}
                   >
-                    <SelectTrigger class="w-32">
+                    <SelectTrigger aria-label="入学年度" class="w-40 max-w-full">
                       <SelectValue<YearOption>>
                         {(state) => state.selectedOption()?.label || "入学年度"}
                       </SelectValue>
@@ -239,7 +239,7 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
                         </SelectItem>
                       )}
                     >
-                      <SelectTrigger class="w-40">
+                      <SelectTrigger aria-label="学類" class="w-40 max-w-full">
                         <SelectValue<DepartmentOption>>
                           {(state) => state.selectedOption()?.label || "学類"}
                         </SelectValue>
@@ -261,7 +261,7 @@ export const SettingsDialog: Component<SettingsDialogProps> = (props) => {
                         </SelectItem>
                       )}
                     >
-                      <SelectTrigger class="w-64">
+                      <SelectTrigger aria-label="専攻" class="w-64 max-w-full">
                         <SelectValue<MajorOption>>
                           {(state) => state.selectedOption()?.label || "専攻"}
                         </SelectValue>

@@ -34,12 +34,12 @@ const Home: Component = () => {
 
   return (
     <AppStateProvider state={appState} setState={setAppState}>
-      <div class="min-h-screen bg-background">
+      <div class="flex min-h-dvh flex-col bg-background">
         <Header onSettings={() => setShowSettingsDialog(true)} />
 
-        <main class="container mx-auto px-4 py-6 space-y-6">
-          <Alert variant="destructive" class="text-sm leading-relaxed bg-destructive-foreground">
-            <AlertDescription>
+        <main class="page-container flex grow flex-col gap-6 pt-6 pb-10 sm:pt-10">
+          <Alert variant="destructive" class="bg-destructive-foreground px-4 py-3">
+            <AlertDescription class="text-balance">
               判定結果が正しいかどうかは必ず最新の履修要覧や支援室などで確認するようにしましょう。このツールを利用したことにより卒業に失敗したとしても、開発者は責任を負いません。
             </AlertDescription>
           </Alert>
@@ -57,11 +57,9 @@ const Home: Component = () => {
             }
           >
             <Show when={appState()}>
-              <div class="space-y-4">
-                <div class="flex justify-center items-center gap-4 mb-6">
-                  <RequirementsSelector />
-                  <CsvUploadDialog />
-                </div>
+              <div data-layout="controls" class="flex w-full flex-col gap-4 lg:flex-row">
+                <RequirementsSelector />
+                <CsvUploadDialog />
               </div>
               <GraduationChecker />
             </Show>

@@ -8,7 +8,7 @@ import { splitProps } from "solid-js";
 import { cn } from "~/lib/utils";
 
 const alertVariants = cva(
-  "relative w-full rounded-lg border p-4 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground [&>svg~*]:pl-7",
+  "grid w-full min-w-0 gap-1 rounded-lg border p-4 wrap-anywhere [&>svg]:text-foreground",
   {
     variants: {
       variant: {
@@ -37,13 +37,17 @@ const Alert = <T extends ValidComponent = "div">(props: PolymorphicProps<T, Aler
 };
 
 const AlertTitle: Component<ComponentProps<"h5">> = (props) => {
-  const [local, others] = splitProps(props, ["class"]);
-  return <h5 class={cn("mb-1 font-medium leading-none tracking-tight", local.class)} {...others} />;
+  const [local, others] = splitProps(props, ["class", "children"]);
+  return (
+    <h5 class={cn("font-medium tracking-tight", local.class)} {...others}>
+      {local.children}
+    </h5>
+  );
 };
 
 const AlertDescription: Component<ComponentProps<"div">> = (props) => {
   const [local, others] = splitProps(props, ["class"]);
-  return <div class={cn("text-sm [&_p]:leading-relaxed", local.class)} {...others} />;
+  return <div class={cn("text-sm", local.class)} {...others} />;
 };
 
 export { Alert, AlertTitle, AlertDescription };

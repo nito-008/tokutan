@@ -20,6 +20,8 @@ import type {
   RequirementSubcategory,
   SubcategoryStatus,
 } from "~/types";
+import { cn } from "~/lib/utils";
+import { CourseRow } from "./CourseRow";
 import { CreditLine } from "./CreditLine";
 
 interface RequirementTreeProps {
@@ -35,9 +37,9 @@ export const RequirementTree: Component<RequirementTreeProps> = (props) => {
       <For each={props.categoryStatuses}>
         {(category) => (
           <AccordionItem value={category.categoryId}>
-            <AccordionTrigger class="min-w-0 hover:no-underline">
-              <div class="flex w-full min-w-0 items-center gap-3 pr-4">
-                <span class="shrink-0">
+            <AccordionTrigger class="hover:no-underline">
+              <div class="flex w-full min-w-0 items-start gap-2">
+                <span class="line-icon">
                   <StatusIcon isSatisfied={category.isSatisfied} />
                 </span>
                 <CreditLine label={category.categoryName} credits={category} />
@@ -68,16 +70,18 @@ export const RequirementTree: Component<RequirementTreeProps> = (props) => {
       <Show when={props.unmatchedCourses}>
         <AccordionItem value="unmatched-courses">
           <AccordionTrigger class="hover:no-underline">
-            <div class="flex items-center gap-3 w-full">
-              <Circle class="size-4 text-gray-300" />
-              <span class="font-medium">該当しない科目</span>
-              <span class="text-sm text-muted-foreground ml-auto mr-4">
+            <div class="grid w-full min-w-0 grid-cols-status items-baseline gap-2 text-left">
+              <span class="line-icon">
+                <Circle class="size-4 text-status-empty" />
+              </span>
+              <span class="min-w-0 font-medium wrap-anywhere">該当しない科目</span>
+              <span class="whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground">
                 {(props.unmatchedCourses ?? []).length}件
               </span>
             </div>
           </AccordionTrigger>
           <AccordionContent>
-            <div class="pl-6 space-y-1">
+            <div class="space-y-1 sm:pl-6">
               <For each={props.unmatchedCourses}>
                 {(course) => <CourseItem course={course} showGrades={props.showGrades} />}
               </For>
@@ -103,8 +107,8 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
 
   return (
     <div class="border border-border rounded-xl p-3 space-y-4">
-      <div class="flex min-w-0 items-center gap-3 text-sm font-medium">
-        <span class="shrink-0">
+      <div class="flex min-w-0 items-start gap-2 text-sm font-medium">
+        <span class="line-icon">
           <StatusIcon isSatisfied={props.subcategory.isSatisfied} />
         </span>
         <CreditLine
@@ -175,9 +179,9 @@ const ConditionBlock: Component<ConditionBlockProps> = (props) => {
           <dl class="mt-2 space-y-2 rounded-md bg-muted/30 p-3 text-foreground">
             <For each={condition().rows}>
               {(row) => (
-                <div class="min-w-0 space-y-0.5 sm:grid sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)] sm:gap-2 sm:space-y-0">
-                  <dt class="font-medium [overflow-wrap:anywhere]">{row.label}</dt>
-                  <dd class="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">{row.value}</dd>
+                <div class="min-w-0 space-y-1 sm:grid sm:grid-cols-condition sm:gap-2 sm:space-y-0">
+                  <dt class="font-medium wrap-anywhere">{row.label}</dt>
+                  <dd class="min-w-0 whitespace-pre-line wrap-anywhere">{row.value}</dd>
                 </div>
               )}
             </For>
@@ -201,25 +205,28 @@ const ConditionBlock: Component<ConditionBlockProps> = (props) => {
 
 const CourseItem: Component<{ course: MatchedCourse; showGrades?: boolean }> = (props) => {
   return (
-    <div class="flex items-center gap-2 text-sm py-1">
-      <StatusIcon
-        isSatisfied={props.course.isPassed}
-        isInProgress={props.course.isInProgress}
-        isUnregistered={props.course.isUnregistered}
-      />
-      <span class={props.course.isUnregistered ? "text-muted-foreground" : ""}>
-        {props.course.courseName}
-      </span>
-      <span class="text-xs text-muted-foreground">{props.course.courseId}</span>
-      <span class="text-muted-foreground">({props.course.credits}単位)</span>
-      <GradeBadge
-        grade={props.course.grade}
-        showGrades={props.showGrades ?? true}
-        isPassed={props.course.isPassed}
-        isInProgress={props.course.isInProgress}
-        isUnregistered={props.course.isUnregistered}
-      />
-    </div>
+    <CourseRow
+      id={props.course.courseId}
+      name={props.course.courseName}
+      credits={props.course.credits}
+      muted={props.course.isUnregistered}
+      icon={
+        <StatusIcon
+          isSatisfied={props.course.isPassed}
+          isInProgress={props.course.isInProgress}
+          isUnregistered={props.course.isUnregistered}
+        />
+      }
+      grade={
+        <GradeBadge
+          grade={props.course.grade}
+          showGrades={props.showGrades ?? true}
+          isPassed={props.course.isPassed}
+          isInProgress={props.course.isInProgress}
+          isUnregistered={props.course.isUnregistered}
+        />
+      }
+    />
   );
 };
 
@@ -229,15 +236,15 @@ const StatusIcon: Component<{
   isUnregistered?: boolean;
 }> = (props) => {
   if (props.isUnregistered) {
-    return <Circle class="size-4 text-gray-300" />;
+    return <Circle class="size-4 text-status-empty" />;
   }
   if (props.isInProgress) {
-    return <Circle class="size-4 text-blue-500 fill-blue-500" />;
+    return <Circle class="size-4 text-status-enrolled fill-current" />;
   }
   return props.isSatisfied ? (
-    <CircleCheck class="size-4 text-green-500" />
+    <CircleCheck class="size-4 text-status-passed" />
   ) : (
-    <Circle class="size-4 text-yellow-500 fill-yellow-500" />
+    <Circle class="size-4 text-status-incomplete" />
   );
 };
 
@@ -248,42 +255,42 @@ const GradeBadge: Component<{
   isInProgress?: boolean;
   isUnregistered?: boolean;
 }> = (props) => {
-  const variants: Record<string, string> = {
-    "A+": "bg-green-500",
-    A: "bg-lime-500",
-    B: "bg-yellow-500",
-    C: "bg-orange-500",
-    D: "bg-red-500",
-    F: "bg-red-600",
-    P: "bg-purple-500",
-    認: "bg-purple-500",
-    履修中: "bg-blue-500",
-    未履修: "bg-gray-400",
+  const gradeClasses: Record<string, string> = {
+    "A+": "bg-status-passed",
+    A: "bg-grade-a",
+    B: "bg-grade-b",
+    C: "bg-grade-c",
+    D: "bg-grade-d",
+    F: "bg-grade-f",
+    P: "bg-grade-pass",
+    認: "bg-grade-pass",
+    履修中: "bg-status-enrolled",
+    未履修: "bg-grade-unregistered",
   };
 
   const badgeInfo = createMemo(() => {
     const isFailedGrade = props.grade === "D" || props.grade === "F";
     let label = props.grade;
     let useKeifont = false;
-    let colorClass = variants[props.grade] || "bg-gray-500";
+    let colorClass = gradeClasses[props.grade] || "bg-grade-unknown";
 
     if (!props.showGrades) {
       if (isFailedGrade) {
         label = "らくたん！";
         useKeifont = true;
-        colorClass = "bg-red-500";
+        colorClass = "bg-grade-d";
       } else if (props.isUnregistered) {
         label = "みりしゅう！";
         useKeifont = true;
-        colorClass = "bg-gray-400";
+        colorClass = "bg-grade-unregistered";
       } else if (props.isInProgress) {
         label = "りしゅうちゅう！";
         useKeifont = true;
-        colorClass = "bg-blue-500";
+        colorClass = "bg-status-enrolled";
       } else if (props.isPassed) {
         label = "とくたん！";
         useKeifont = true;
-        colorClass = "bg-green-500";
+        colorClass = "bg-status-passed";
       }
     }
 
@@ -292,9 +299,12 @@ const GradeBadge: Component<{
 
   return (
     <Badge
-      class={`${badgeInfo().colorClass} text-white text-xs${
-        badgeInfo().useKeifont ? " font-keifont" : ""
-      }`}
+      data-field="grade"
+      class={cn(
+        "whitespace-nowrap text-grade-foreground",
+        badgeInfo().colorClass,
+        badgeInfo().useKeifont && "font-keifont",
+      )}
     >
       {badgeInfo().label}
     </Badge>

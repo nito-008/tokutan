@@ -33,24 +33,26 @@ const AccordionTrigger = <T extends ValidComponent = "button">(
     <AccordionPrimitive.Header class="flex">
       <AccordionPrimitive.Trigger
         class={cn(
-          "flex flex-1 items-center justify-between py-4 font-medium transition-all hover:underline [&[data-expanded]>svg]:rotate-180",
+          "flex min-w-0 flex-1 items-start justify-between gap-4 py-4 font-medium transition-all hover:underline [&[data-expanded]>span>svg]:rotate-180",
           local.class,
         )}
         {...others}
       >
         {local.children}
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="size-4 shrink-0 transition-transform duration-200"
-        >
-          <path d="M6 9l6 6l6 -6" />
-        </svg>
+        <span class="line-icon">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="size-4 shrink-0 transition-transform duration-200"
+          >
+            <path d="M6 9l6 6l6 -6" />
+          </svg>
+        </span>
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
   );
