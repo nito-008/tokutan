@@ -1,16 +1,26 @@
 import { type Component, createMemo, type JSX, Show } from "solid-js";
-import { creditShortage, type Credits, hasUnmetBreakdown } from "~/lib/requirements/credits";
+import {
+  creditShortage,
+  type Credits,
+  hasUnmetBreakdown,
+  reviewCourses,
+} from "~/lib/requirements/credits";
 import { cn } from "~/lib/utils";
+import { ReviewPopover } from "./ConditionPopover";
 
 interface CreditLineProps {
   label: string;
   credits: Credits;
   labelIcon?: JSX.Element;
   labelSuffix?: JSX.Element;
+  showReview?: boolean;
 }
 
 export const CreditLine: Component<CreditLineProps> = (props) => {
   const icon = createMemo(() => props.labelIcon);
+  const courses = createMemo(() =>
+    props.showReview === false ? [] : reviewCourses(props.credits),
+  );
   const warning = () => {
     const remaining = creditShortage(props.credits);
     if (remaining > 0) return `あと${remaining}単位`;
@@ -30,7 +40,10 @@ export const CreditLine: Component<CreditLineProps> = (props) => {
       >
         <span
           data-field="label"
-          class={cn("min-w-0 whitespace-pre-line text-balance wrap-anywhere", icon() && "relative")}
+          class={cn(
+            "min-w-0 whitespace-pre-line text-balance wrap-anywhere [&>button+button]:ml-2",
+            icon() && "relative",
+          )}
         >
           <Show when={icon()}>
             {(value) => <span class="line-icon absolute right-full top-0 mr-2">{value()}</span>}
@@ -43,6 +56,10 @@ export const CreditLine: Component<CreditLineProps> = (props) => {
                 {suffix()}
               </>
             )}
+          </Show>
+          <Show when={courses().length > 0}>
+            {"\u2060"}
+            <ReviewPopover label={props.label} courses={courses()} />
           </Show>
         </span>
         <span

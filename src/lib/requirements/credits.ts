@@ -1,4 +1,4 @@
-import type { GroupStatus, RequirementStatus, SubcategoryStatus } from "~/types";
+import type { GroupStatus, MatchedCourse, RequirementStatus, SubcategoryStatus } from "~/types";
 
 export type Credits = Pick<
   GroupStatus,
@@ -52,6 +52,19 @@ export function hasUnmetBreakdown(credits: Credits): boolean {
     credits.inProgressCredits === 0 ||
     !!credits.matchedCourses?.some((course) => !course.isPassed && !course.isInProgress)
   );
+}
+
+/**
+ * @param credits 判定済みの科目群、区分または合計
+ * @returns その範囲で仮算入された科目
+ */
+export function reviewCourses(credits: Credits): MatchedCourse[] {
+  // サブカテゴリの matchedCourses は科目群を集計済みなので、両階層は足さない。
+  const courses =
+    credits.matchedCourses ??
+    credits.subcategoryStatuses?.flatMap((subcategory) => subcategory.matchedCourses) ??
+    [];
+  return courses.filter((course) => course.needsReview);
 }
 
 /**

@@ -30,7 +30,7 @@ interface ReviewPopoverProps {
 }
 
 /**
- * @param props 要確認の見出しと、合計欄で表示する仮算入科目
+ * @param props 見出しと、その範囲で仮算入した科目
  * @returns 仮算入の理由と対象を確認するアイコン
  */
 export const ReviewPopover: Component<ReviewPopoverProps> = (props) => {

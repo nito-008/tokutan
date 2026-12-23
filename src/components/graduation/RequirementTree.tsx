@@ -11,6 +11,7 @@ import {
 import { Badge } from "~/components/ui/badge";
 import { Separator } from "~/components/ui/separator";
 import { getGroupCondition } from "~/lib/requirements/condition";
+import { reviewCourses } from "~/lib/requirements/credits";
 import { getSubcategoryLabel } from "~/lib/requirements/subcategory";
 import type {
   CategoryStatus,
@@ -37,15 +38,8 @@ export const RequirementTree: Component<RequirementTreeProps> = (props) => {
     <Accordion multiple={true} collapsible class="w-full">
       <For each={props.categoryStatuses}>
         {(category) => (
-          <AccordionItem value={category.categoryId}>
-            <AccordionTrigger class="hover:no-underline">
-              <div class="flex w-full min-w-0 items-start gap-2">
-                <span class="line-icon">
-                  <StatusIcon isSatisfied={category.isSatisfied} />
-                </span>
-                <CreditLine label={category.categoryName} credits={category} />
-              </div>
-            </AccordionTrigger>
+          <AccordionItem value={category.categoryId} class="relative">
+            <CategoryHeader category={category} />
             <AccordionContent>
               <div class="sm:pl-6 space-y-4">
                 <For each={category.subcategoryStatuses}>
@@ -94,6 +88,37 @@ export const RequirementTree: Component<RequirementTreeProps> = (props) => {
         </AccordionItem>
       </Show>
     </Accordion>
+  );
+};
+
+/**
+ * @param props 区分の判定結果
+ * @returns 開閉ボタンと、折り畳み中も操作できる要確認ボタン
+ */
+const CategoryHeader: Component<{ category: CategoryStatus }> = (props) => {
+  const courses = createMemo(() => reviewCourses(props.category));
+  const hasReview = () => courses().length > 0;
+
+  return (
+    <>
+      <AccordionTrigger class={cn("hover:no-underline", hasReview() && "gap-10")}>
+        <div class="flex w-full min-w-0 items-start gap-2">
+          <span class="line-icon">
+            <StatusIcon isSatisfied={props.category.isSatisfied} />
+          </span>
+          <CreditLine
+            label={props.category.categoryName}
+            credits={props.category}
+            showReview={false}
+          />
+        </div>
+      </AccordionTrigger>
+      <Show when={hasReview()}>
+        <span class="line-icon absolute top-4 right-6">
+          <ReviewPopover label={props.category.categoryName} courses={courses()} />
+        </span>
+      </Show>
+    </>
   );
 };
 

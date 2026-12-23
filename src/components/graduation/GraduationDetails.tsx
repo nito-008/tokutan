@@ -1,7 +1,7 @@
 import { type Component, createMemo, For, Match, Show, Switch as StatusSwitch } from "solid-js";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Switch, SwitchControl, SwitchLabel } from "~/components/ui/switch";
-import { creditTotals } from "~/lib/requirements/credits";
+import { creditTotals, reviewCourses } from "~/lib/requirements/credits";
 import type { RecommendationInput } from "~/lib/requirements/recommendations.worker";
 import type { RequirementStatus } from "~/types";
 import { ReviewPopover } from "./ConditionPopover";
@@ -21,24 +21,22 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
   const status = () => props.status;
   const remainingCredits = () => status().totalRequiredCredits - status().totalEarnedCredits;
   const totals = createMemo(() => creditTotals(status()));
-  const reviewCourses = createMemo(() =>
-    status()
-      .categoryStatuses.flatMap((category) => category.subcategoryStatuses)
-      .flatMap((subcategory) => subcategory.matchedCourses)
-      .filter((course) => course.needsReview),
-  );
+  const eligible = () => status().isGraduationEligible || status().isProvisionallyEligible;
 
   return (
     <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
       <Card class="lg:col-span-1">
         <CardHeader>
-          <CardTitle>
+          <CardTitle class={status().isProvisionallyEligible ? "flex items-center" : undefined}>
             <StatusSwitch fallback={<span class="credit-missing">単位の内訳が未達です</span>}>
-              <Match when={status().isGraduationEligible}>
+              <Match when={eligible()}>
                 <span class="font-keifont">そつぎょう！</span>
-              </Match>
-              <Match when={status().isProvisionallyEligible}>
-                <span>卒業要件達成（要確認）</span>
+                <Show when={status().isProvisionallyEligible}>
+                  <ReviewPopover
+                    label="そつぎょう！"
+                    courses={status().categoryStatuses.flatMap(reviewCourses)}
+                  />
+                </Show>
               </Match>
               <Match when={remainingCredits() > 0}>
                 <span>卒業まであと&nbsp;{remainingCredits()}単位!</span>
@@ -121,24 +119,17 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
           </Switch>
         </CardHeader>
         <CardContent class="@container">
-          <div class="grid grid-cols-1 gap-y-2 text-sm font-medium @2xl:grid-cols-3 @2xl:divide-x">
+          <div class="grid grid-cols-1 gap-y-2 text-sm font-medium">
             <For each={totals()}>
               {(total) => (
-                <div class="min-w-0 @2xl:px-4 @2xl:first:pl-0 @2xl:last:pr-0">
-                  <CreditLine
-                    label={total.label === "合計" ? total.label : total.label + "計"}
-                    credits={total}
-                    labelSuffix={
-                      total.label === "合計" && reviewCourses().length > 0 ? (
-                        <ReviewPopover label="合計" courses={reviewCourses()} />
-                      ) : undefined
-                    }
-                  />
-                </div>
+                <CreditLine
+                  label={total.label === "合計" ? total.label : total.label + "計"}
+                  credits={total}
+                />
               )}
             </For>
           </div>
-          <Show when={!status().isGraduationEligible && !status().isProvisionallyEligible}>
+          <Show when={!eligible()}>
             <CourseRecommendations input={props.input} />
           </Show>
           <RequirementTree

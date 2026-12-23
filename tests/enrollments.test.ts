@@ -2,14 +2,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { calculateRequirementStatus } from "../src/lib/calculator/requirements";
-import { creditShortage, creditTotals, hasUnmetBreakdown } from "../src/lib/requirements/credits";
+import {
+  type Credits,
+  creditShortage,
+  creditTotals,
+  hasUnmetBreakdown,
+  reviewCourses,
+} from "../src/lib/requirements/credits";
 import {
   majorLabels,
   scenarioRecords,
   type Major,
   type Scenario,
 } from "../src/stories/enrollments";
-import type { GraduationRequirements } from "../src/types";
+import type { GraduationRequirements, UserCourseRecord } from "../src/types";
 import { catalog, master } from "./catalog";
 
 for (const major of Object.keys(majorLabels) as Major[]) {
@@ -85,9 +91,52 @@ for (const major of Object.keys(majorLabels) as Major[]) {
     const complete = evaluate("complete");
     assert.equal(complete.status.totalEarnedCredits, 125);
     assert.ok(complete.status.isGraduationEligible);
+    assert.ok(complete.totals.every((total) => reviewCourses(total).length === 0));
 
     const surplus = evaluate("surplus");
     assert.ok(surplus.status.totalEarnedCredits > 125);
     assert.ok(surplus.status.isGraduationEligible);
   });
 }
+
+test("仮算入科目は必修・選択の各計と、その科目を含む見出しで一度ずつ集計する", () => {
+  const requirements: GraduationRequirements = JSON.parse(
+    readFileSync("public/data/requirements/2024-esys-ies.json", "utf8"),
+  );
+  const records = [
+    ["専門英語B", 1],
+    ["電気回路", 2],
+  ] as const;
+  const courses = records.map(([courseName, credits]): UserCourseRecord => ({
+    id: courseName,
+    courseId: "",
+    courseName,
+    credits,
+    year: 2026,
+    semester: "full",
+    grade: "認",
+    category: "C",
+    isPassed: true,
+    isInProgress: false,
+  }));
+  const status = calculateRequirementStatus(requirements, courses, catalog, master);
+  const categories = status.categoryStatuses;
+  const subcategories = categories.flatMap((category) => category.subcategoryStatuses);
+  const groups = subcategories.flatMap((subcategory) => subcategory.groupStatuses);
+  const rows = (credits: Credits) =>
+    reviewCourses(credits).map((course) => [course.courseName, course.credits]);
+  const expected = [[records[0]], [records[1]]];
+  assert.deepEqual(creditTotals(status).map(rows), [...expected, records]);
+  assert.deepEqual(
+    categories.map(rows).filter((row) => row.length),
+    [records],
+  );
+  assert.deepEqual(
+    subcategories.map(rows).filter((row) => row.length),
+    expected,
+  );
+  assert.deepEqual(
+    groups.map(rows).filter((row) => row.length),
+    expected,
+  );
+});
