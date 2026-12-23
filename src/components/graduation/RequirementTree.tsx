@@ -141,7 +141,7 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
         />
       </div>
 
-      <div class="space-y-4">
+      <div class="space-y-4 [&>[data-unnamed]:has(+[data-unnamed])]:mb-1">
         <Show
           when={!isRequired() || props.subcategory.groupStatuses.length > 0}
           fallback={
@@ -181,7 +181,7 @@ interface ConditionBlockProps {
 
 const ConditionBlock: Component<ConditionBlockProps> = (props) => {
   return (
-    <div class="space-y-2">
+    <div data-unnamed={props.condition.label ? undefined : ""} class="space-y-2">
       <Show when={props.condition.label}>
         {(label) => (
           <CreditLine
