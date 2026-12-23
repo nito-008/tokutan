@@ -1,6 +1,6 @@
-import type { CategoryStatus, RequirementStatus, SubcategoryStatus } from "~/types";
+import type { RequirementStatus } from "~/types";
 import { calculateRequirementStatus } from "../calculator/requirements";
-import { type Credits, creditShortage, hasUnmetBreakdown } from "./credits";
+import { creditShortage, hasUnmetBreakdown, requirementShortage } from "./credits";
 import type { RecommendationInput } from "./recommendations.worker";
 
 interface Assessment {
@@ -27,54 +27,6 @@ export function displayAssessment(assessment: Assessment, showInProgress: boolea
 }
 
 /**
- * @param credits 判定済みの区分または科目群
- * @param includeInProgress 履修中の単位を含めるか
- * @returns 下限に対する不足単位
- */
-function shortage(credits: Credits, includeInProgress: boolean): number {
-  return creditShortage({
-    requiredCredits: credits.requiredCredits,
-    earnedCredits: credits.earnedCredits,
-    inProgressCredits: includeInProgress ? credits.inProgressCredits : 0,
-  });
-}
-
-/**
- * @param sub 必修または選択の判定結果
- * @param includeInProgress 履修中の単位を含めるか
- * @returns 指定必修と各科目群の下限を考慮した不足単位
- */
-function subcategoryShortage(sub: SubcategoryStatus, includeInProgress: boolean): number {
-  let groupShortage = 0;
-  for (const group of sub.groupStatuses) {
-    let namedShortage = 0;
-    if (sub.subcategoryType === "required") {
-      // 同じ必修群の選択肢まで指定科目に含めると、履修中を除いた不足が過大になる。
-      if (!includeInProgress) namedShortage += group.namedInProgressCredits ?? 0;
-      for (const course of group.matchedCourses) {
-        if (!course.isPassed && !course.isInProgress) namedShortage += course.credits;
-      }
-    }
-    groupShortage += Math.max(shortage(group, includeInProgress), namedShortage);
-  }
-  // 下位の不足を埋めた単位は上位の下限にも算入されるため、両方の不足は足さない。
-  return Math.max(shortage(sub, includeInProgress), groupShortage);
-}
-
-/**
- * @param category 区分の判定結果
- * @param includeInProgress 履修中の単位を含めるか
- * @returns 必修と選択の不足を互いの余剰で相殺しない区分の不足単位
- */
-function categoryShortage(category: CategoryStatus, includeInProgress: boolean): number {
-  const breakdown = category.subcategoryStatuses.reduce(
-    (sum, sub) => sum + subcategoryShortage(sub, includeInProgress),
-    0,
-  );
-  return Math.max(shortage(category, includeInProgress), breakdown);
-}
-
-/**
  * @param status 表示対象の履修記録による卒業判定
  * @param includeInProgress 履修中の単位を含めるか
  * @returns 同じ科目配分での卒業までの不足単位と区分別の不足単位
@@ -86,7 +38,7 @@ function graduationShortage(status: RequirementStatus, includeInProgress: boolea
     inProgressCredits: includeInProgress ? status.totalInProgressCredits : 0,
   });
   const categoryShortages = status.categoryStatuses.map((category) =>
-    categoryShortage(category, includeInProgress),
+    requirementShortage(category, includeInProgress),
   );
   const breakdown = categoryShortages.reduce((sum, value) => sum + value, 0);
   return { remainingCredits: Math.max(totalShortage, breakdown), categoryShortages };

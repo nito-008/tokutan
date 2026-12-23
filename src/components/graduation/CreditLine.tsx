@@ -4,6 +4,7 @@ import {
   creditShortage,
   type Credits,
   hasUnmetBreakdown,
+  requirementShortage,
   reviewCourses,
 } from "~/lib/requirements/credits";
 import { cn } from "~/lib/utils";
@@ -21,10 +22,19 @@ interface CreditLineProps {
 export const CreditLine: Component<CreditLineProps> = (props) => {
   const icon = createMemo(() => props.labelIcon);
   const courses = createMemo(() => reviewCourses(props.credits));
+  const remaining = createMemo(() => requirementShortage(props.credits));
   const warning = () => {
-    const remaining = creditShortage(props.credits);
-    if (remaining > 0) return `あと${remaining}単位`;
+    if (remaining() > 0) return `あと${remaining()}単位`;
     return hasUnmetBreakdown(props.credits) ? "内訳未達" : undefined;
+  };
+  const warningTitle = () => {
+    if (remaining() === 0) return "合計は足りていますが、満たしていない条件があります";
+    if (remaining() > creditShortage(props.credits)) {
+      return "指定科目や各区分・科目群の下限を考慮した不足分";
+    }
+    return props.credits.inProgressCredits > 0
+      ? "履修中の単位を差し引いた不足分"
+      : "必要単位までの不足分";
   };
   const target = () => {
     const { requiredCredits, maxCredits } = props.credits;
@@ -90,13 +100,7 @@ export const CreditLine: Component<CreditLineProps> = (props) => {
               <span
                 data-field="warning"
                 class="credit-missing col-span-full justify-self-end whitespace-nowrap rounded-md bg-destructive/10 px-2 py-1 text-xs font-bold tabular-nums @sm:col-span-1 @sm:col-start-2 @sm:row-start-1"
-                title={
-                  creditShortage(props.credits) > 0
-                    ? props.credits.inProgressCredits > 0
-                      ? "履修中の単位を差し引いた不足分"
-                      : "必要単位までの不足分"
-                    : "合計は足りていますが、満たしていない条件があります"
-                }
+                title={warningTitle()}
               >
                 {text()}
               </span>

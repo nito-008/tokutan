@@ -7,6 +7,7 @@ import {
   creditShortage,
   creditTotals,
   hasUnmetBreakdown,
+  requirementShortage,
   reviewCourses,
 } from "../src/lib/requirements/credits";
 import {
@@ -33,12 +34,30 @@ for (const major of Object.keys(majorLabels) as Major[]) {
     const records = scenarioRecords(catalog, major, scenario);
     assert.equal(new Set(records.map((record) => record.id)).size, records.length);
     const status = calculateRequirementStatus(requirements, records, catalog, master);
+    const totals = creditTotals(status);
     const effective = effectiveCredits(status);
     const { earnedCredits, inProgressCredits, remainingCredits, surplusCredits, categoryCredits } =
       effective;
     assert.ok(earnedCredits >= 0 && earnedCredits <= status.totalEarnedCredits);
     assert.ok(inProgressCredits >= 0 && inProgressCredits <= status.totalInProgressCredits);
     assert.ok(remainingCredits >= 0 && surplusCredits >= 0);
+    for (const category of status.categoryStatuses) {
+      const breakdown = category.subcategoryStatuses.reduce(
+        (sum, sub) => sum + requirementShortage(sub),
+        0,
+      );
+      assert.equal(requirementShortage(category), breakdown);
+      for (const sub of category.subcategoryStatuses) {
+        const groups = sub.groupStatuses.reduce(
+          (sum, group) => sum + requirementShortage(group),
+          0,
+        );
+        assert.equal(requirementShortage(sub), Math.max(creditShortage(sub), groups));
+      }
+    }
+    const totalShortage = requirementShortage(totals[2]);
+    assert.equal(totalShortage, graduationSummary(status).remainingCredits);
+    assert.equal(remainingCredits, Math.min(status.totalRequiredCredits, totalShortage));
     assert.equal(earnedCredits + inProgressCredits + remainingCredits, status.totalRequiredCredits);
     assert.equal(
       earnedCredits + inProgressCredits + surplusCredits,
@@ -58,7 +77,7 @@ for (const major of Object.keys(majorLabels) as Major[]) {
       input: { requirements, records, catalog, master },
       status,
       effective,
-      totals: creditTotals(status),
+      totals,
       matched: status.categoryStatuses.flatMap((category) =>
         category.subcategoryStatuses.flatMap((sub) => sub.matchedCourses),
       ),
@@ -223,6 +242,25 @@ for (const major of Object.keys(majorLabels) as Major[]) {
   });
 }
 
+test("主専攻の切り替えで選択が上限に達しても、必修と選択の指定科目群の不足はそれぞれ残る", () => {
+  const requirements: GraduationRequirements = JSON.parse(
+    readFileSync("public/data/requirements/2024-esys-eme.json", "utf8"),
+  );
+  const records = scenarioRecords(catalog, "esys-ies", "complete");
+  const status = calculateRequirementStatus(requirements, records, catalog, master);
+  const [professional] = status.categoryStatuses;
+  const [required, elective] = professional.subcategoryStatuses;
+  assert.equal(elective.earnedCredits, elective.maxCredits);
+  assert.equal(creditShortage(elective), 0);
+  const requiredGap = creditShortage(required);
+  const groupGap = elective.groupStatuses.reduce((sum, group) => sum + creditShortage(group), 0);
+  assert.ok(requiredGap > 0 && groupGap > 0);
+  assert.equal(requirementShortage(elective), groupGap);
+  assert.ok(creditShortage(professional) < requiredGap + groupGap);
+  assert.equal(requirementShortage(professional), requiredGap + groupGap);
+  assert.equal(graduationSummary(status).remainingCredits, requiredGap + groupGap);
+});
+
 test("履修中表示を切り替えても元の記録を保持し、非表示時だけ履修中を除いて再判定する", () => {
   const requirements: GraduationRequirements = JSON.parse(
     readFileSync("public/data/requirements/2024-esys-ies.json", "utf8"),
@@ -330,8 +368,13 @@ test("指定必修と複数の科目群の不足を合計し、各区分の下�
     };
     const status = calculateRequirementStatus(requirements, records, {}, {});
     assert.equal(status.totalEarnedCredits, 2);
-    assert.equal(status.categoryStatuses[0].requiredCredits, 2);
-    assert.equal(status.categoryStatuses[0].isSatisfied, false);
+    const [required, elective] = status.categoryStatuses;
+    assert.equal(required.requiredCredits, 2);
+    assert.equal(required.isSatisfied, false);
+    assert.equal(creditShortage(required), 0);
+    assert.equal(requirementShortage(required.subcategoryStatuses[0].groupStatuses[0]), 2);
+    assert.equal(requirementShortage(required), 2);
+    assert.equal(requirementShortage(elective), expected - 2);
     assert.deepEqual(graduationSummary(status), {
       remainingCredits: expected,
       eligible: false,
@@ -404,6 +447,9 @@ test("任意の必修が履修中でも、修得済みの有効単位は表示�
     input: { requirements, records, catalog: {}, master: {} },
     status: calculateRequirementStatus(requirements, records, {}, {}),
   };
+  const [required] = assessment.status.categoryStatuses;
+  assert.equal(requirementShortage(required), 1);
+  assert.equal(requirementShortage(required, false), 2);
   assert.deepEqual(effectiveCredits(assessment.status), {
     earnedCredits: 1,
     inProgressCredits: 1,

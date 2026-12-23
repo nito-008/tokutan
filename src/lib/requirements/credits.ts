@@ -2,7 +2,12 @@ import type { GroupStatus, MatchedCourse, RequirementStatus, SubcategoryStatus }
 
 export type Credits = Pick<
   GroupStatus,
-  "earnedCredits" | "inProgressCredits" | "requiredCredits" | "maxCredits" | "isSatisfied"
+  | "earnedCredits"
+  | "inProgressCredits"
+  | "namedInProgressCredits"
+  | "requiredCredits"
+  | "maxCredits"
+  | "isSatisfied"
 > & {
   subcategoryStatuses?: SubcategoryStatus[];
   groupStatuses?: GroupStatus[];
@@ -36,6 +41,32 @@ export function creditShortage({
 }: Pick<Credits, "requiredCredits" | "earnedCredits" | "inProgressCredits">): number {
   const remaining = requiredCredits - (earnedCredits + inProgressCredits);
   return remaining > requiredCredits * Number.EPSILON ? remaining : 0;
+}
+
+/**
+ * @param credits 判定済みの区分、必修・選択または科目群
+ * @param includeInProgress 履修中の単位を含めるか
+ * @returns 指定必修と下位要件の不足を他の要件の余剰で相殺しない不足単位
+ */
+export function requirementShortage(credits: Credits, includeInProgress = true): number {
+  const minimum = creditShortage({
+    requiredCredits: credits.requiredCredits,
+    earnedCredits: credits.earnedCredits,
+    inProgressCredits: includeInProgress ? credits.inProgressCredits : 0,
+  });
+  const children = credits.subcategoryStatuses ?? credits.groupStatuses;
+  let breakdown = 0;
+  if (children) {
+    for (const child of children) breakdown += requirementShortage(child, includeInProgress);
+  } else {
+    // 選択肢からは修得済み・履修中だけが算入され、未履修・不合格が残るのは指定必修だけ。
+    if (!includeInProgress) breakdown += credits.namedInProgressCredits ?? 0;
+    for (const course of credits.matchedCourses ?? []) {
+      if (!course.isPassed && !course.isInProgress) breakdown += course.credits;
+    }
+  }
+  // 下位の不足を埋めた単位は上位の下限にも算入されるため、両方の不足は足さない。
+  return Math.max(minimum, breakdown);
 }
 
 /**

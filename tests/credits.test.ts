@@ -7,6 +7,7 @@ import {
   creditTotals,
   formatCreditPercentage,
   hasUnmetBreakdown,
+  requirementShortage,
 } from "../src/lib/requirements/credits";
 import { effectiveCredits } from "../src/lib/requirements/display";
 import type { GraduationRequirements, RequirementStatus, UserCourseRecord } from "../src/types";
@@ -217,6 +218,9 @@ test("数値上は足りていても、指定科目や下位要件に不足が�
   const failed = { ...unregisteredCourse, grade: "D", isUnregistered: false };
   assert.equal(hasUnmetBreakdown({ ...base, matchedCourses: [failed] }), true);
   const pending = { ...failed, grade: "履修中", isInProgress: true };
-  assert.equal(hasUnmetBreakdown({ ...base, matchedCourses: [pending] }), false);
+  const named = { ...base, matchedCourses: [pending], namedInProgressCredits: pending.credits };
+  assert.equal(hasUnmetBreakdown(named), false);
+  assert.equal(requirementShortage(named), 0);
+  assert.equal(requirementShortage(named, false), pending.credits);
   assert.equal(hasUnmetBreakdown({ ...group, inProgressCredits: 0 }), false);
 });
