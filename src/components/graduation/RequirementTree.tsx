@@ -1,3 +1,4 @@
+import BadgeCheck from "lucide-solid/icons/badge-check";
 import Circle from "lucide-solid/icons/circle";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import { type Component, createMemo, For, Show } from "solid-js";
@@ -20,7 +21,7 @@ import type {
   SubcategoryStatus,
 } from "~/types";
 import { cn } from "~/lib/utils";
-import { ConditionPopover } from "./ConditionPopover";
+import { ConditionPopover, ReviewPopover } from "./ConditionPopover";
 import { CourseRow } from "./CourseRow";
 import { CreditLine } from "./CreditLine";
 
@@ -209,6 +210,16 @@ const ConditionBlock: Component<ConditionBlockProps> = (props) => {
 };
 
 const CourseItem: Component<{ course: MatchedCourse; showGrades?: boolean }> = (props) => {
+  const grade = () => (
+    <GradeBadge
+      grade={props.course.grade}
+      showGrades={props.showGrades ?? true}
+      isPassed={props.course.isPassed}
+      isInProgress={props.course.isInProgress}
+      isUnregistered={props.course.isUnregistered}
+    />
+  );
+
   return (
     <CourseRow
       id={props.course.courseId}
@@ -220,16 +231,16 @@ const CourseItem: Component<{ course: MatchedCourse; showGrades?: boolean }> = (
           isSatisfied={props.course.isPassed}
           isInProgress={props.course.isInProgress}
           isUnregistered={props.course.isUnregistered}
+          isRecognized={props.course.grade === "認"}
         />
       }
       grade={
-        <GradeBadge
-          grade={props.course.grade}
-          showGrades={props.showGrades ?? true}
-          isPassed={props.course.isPassed}
-          isInProgress={props.course.isInProgress}
-          isUnregistered={props.course.isUnregistered}
-        />
+        <Show when={props.course.needsReview} fallback={grade()}>
+          <div class="inline-flex shrink-0 items-center">
+            {grade()}
+            <ReviewPopover label={props.course.courseName} />
+          </div>
+        </Show>
       }
     />
   );
@@ -239,7 +250,11 @@ const StatusIcon: Component<{
   isSatisfied: boolean;
   isInProgress?: boolean;
   isUnregistered?: boolean;
+  isRecognized?: boolean;
 }> = (props) => {
+  if (props.isRecognized) {
+    return <BadgeCheck class="size-4 text-grade-pass" />;
+  }
   if (props.isUnregistered) {
     return <Circle class="size-4 text-status-empty" />;
   }
@@ -292,6 +307,9 @@ const GradeBadge: Component<{
         label = "りしゅうちゅう！";
         useKeifont = true;
         colorClass = "bg-status-enrolled";
+      } else if (props.grade === "認") {
+        label = "にんてい！";
+        useKeifont = true;
       } else if (props.isPassed) {
         label = "とくたん！";
         useKeifont = true;

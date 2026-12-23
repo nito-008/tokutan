@@ -14,6 +14,7 @@ export const MatchedCourseSchema = v.object({
   isPassed: v.boolean(),
   isInProgress: v.boolean(),
   isUnregistered: v.optional(v.boolean()),
+  needsReview: v.optional(v.boolean()),
 });
 
 export type MatchedCourse = v.InferOutput<typeof MatchedCourseSchema>;
@@ -74,6 +75,7 @@ export const RequirementStatusSchema = v.object({
   totalInProgressCredits: v.pipe(v.number(), v.minValue(0)),
   totalRequiredCredits: v.pipe(v.number(), v.minValue(0)),
   isGraduationEligible: v.boolean(),
+  isProvisionallyEligible: v.optional(v.boolean()),
   categoryStatuses: v.array(CategoryStatusSchema),
   unmatchedCourses: v.optional(v.array(MatchedCourseSchema)),
   calculatedAt: DateTimeSchema,

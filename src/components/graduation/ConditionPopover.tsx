@@ -1,6 +1,8 @@
 import * as Popover from "@kobalte/core/popover";
 import Info from "lucide-solid/icons/info";
-import { type Component, createSignal, For, onCleanup } from "solid-js";
+import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
+import { type Component, createSignal, For, type JSX, onCleanup } from "solid-js";
+import type { MatchedCourse } from "~/types";
 import { cn } from "~/lib/utils";
 
 interface ConditionPopoverProps {
@@ -13,13 +15,70 @@ interface ConditionPopoverProps {
  * @param props 科目群の見出しと算入条件
  * @returns ホバー、キーボード、タップで算入条件を確認するアイコン
  */
-export const ConditionPopover: Component<ConditionPopoverProps> = (props) => {
+export const ConditionPopover: Component<ConditionPopoverProps> = (props) => (
+  <DetailPopover
+    label={`${props.label}の算入条件`}
+    sections={props.sections}
+    class={props.class}
+    icon={<Info class="size-4" aria-hidden="true" />}
+  />
+);
+
+interface ReviewPopoverProps {
+  label: string;
+  courses?: MatchedCourse[];
+}
+
+/**
+ * @param props 要確認の見出しと、合計欄で表示する仮算入科目
+ * @returns 仮算入の理由と対象を確認するアイコン
+ */
+export const ReviewPopover: Component<ReviewPopoverProps> = (props) => {
+  const rows = () => {
+    const courses = props.courses;
+    return [
+      ...(courses
+        ? [
+            {
+              label: "要確認の単位数",
+              value: `${courses.reduce((sum, course) => sum + course.credits, 0)}単位`,
+            },
+            {
+              label: "対象科目",
+              value: courses
+                .map((course) => `${course.courseName}（${course.credits}単位）`)
+                .join("\n"),
+            },
+          ]
+        : []),
+      {
+        label: "要確認の理由",
+        value:
+          "同年度のKdBに科目名と単位数が一致する候補が複数あり、科目番号によって算入条件が異なるため、仮算入しています。実際の認定内容を確認してください。",
+      },
+    ];
+  };
+
+  return (
+    <DetailPopover
+      label={`${props.label}の要確認事項`}
+      sections={[rows()]}
+      class="text-warning-foreground hover:text-warning-foreground"
+      icon={<TriangleExclamationPoint class="size-4" aria-hidden="true" />}
+    />
+  );
+};
+
+/**
+ * @param props 見出し、表示内容、起点となるアイコン
+ * @returns ホバー、キーボード、タップで詳細を開くポップアップ
+ */
+const DetailPopover: Component<ConditionPopoverProps & { icon: JSX.Element }> = (props) => {
   const [open, setOpen] = createSignal(false);
   let trigger: HTMLButtonElement | undefined;
   let content: HTMLDivElement | undefined;
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
   let returningFocus = false;
-  const label = () => `${props.label}の算入条件`;
 
   const cancelClose = () => clearTimeout(closeTimer);
   const changeOpen = (value: boolean) => {
@@ -49,7 +108,7 @@ export const ConditionPopover: Component<ConditionPopoverProps> = (props) => {
     <Popover.Root open={open()} onOpenChange={changeOpen} placement="bottom-start" hideWhenDetached>
       <Popover.Trigger
         ref={(element) => (trigger = element)}
-        aria-label={label()}
+        aria-label={props.label}
         class={cn(
           "relative ml-1 inline-flex size-4 cursor-pointer items-center justify-center align-text-bottom rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none before:absolute before:-inset-1",
           props.class,
@@ -70,7 +129,7 @@ export const ConditionPopover: Component<ConditionPopoverProps> = (props) => {
           }
         }}
       >
-        <Info class="size-4" aria-hidden="true" />
+        {props.icon}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
@@ -90,7 +149,7 @@ export const ConditionPopover: Component<ConditionPopoverProps> = (props) => {
             }
           }}
         >
-          <Popover.Title class="sr-only">{label()}</Popover.Title>
+          <Popover.Title class="sr-only">{props.label}</Popover.Title>
           <div class="space-y-2 divide-y divide-border">
             <For each={props.sections}>
               {(rows) => (

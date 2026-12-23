@@ -1,9 +1,10 @@
-import { type Component, createMemo, For, Show } from "solid-js";
+import { type Component, createMemo, For, Match, Show, Switch as StatusSwitch } from "solid-js";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Switch, SwitchControl, SwitchLabel } from "~/components/ui/switch";
 import { creditTotals } from "~/lib/requirements/credits";
 import type { RecommendationInput } from "~/lib/requirements/recommendations.worker";
 import type { RequirementStatus } from "~/types";
+import { ReviewPopover } from "./ConditionPopover";
 import { CourseRecommendations } from "./CourseRecommendations";
 import { CreditLine } from "./CreditLine";
 import { DonutChart, getCategoryColor, remainingColor } from "./DonutChart";
@@ -20,25 +21,29 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
   const status = () => props.status;
   const remainingCredits = () => status().totalRequiredCredits - status().totalEarnedCredits;
   const totals = createMemo(() => creditTotals(status()));
+  const reviewCourses = createMemo(() =>
+    status()
+      .categoryStatuses.flatMap((category) => category.subcategoryStatuses)
+      .flatMap((subcategory) => subcategory.matchedCourses)
+      .filter((course) => course.needsReview),
+  );
 
   return (
     <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
       <Card class="lg:col-span-1">
         <CardHeader>
           <CardTitle>
-            <Show
-              when={status().isGraduationEligible}
-              fallback={
-                <Show
-                  when={remainingCredits() > 0}
-                  fallback={<span class="credit-missing">単位の内訳が未達です</span>}
-                >
-                  <span>卒業まであと&nbsp;{remainingCredits()}単位!</span>
-                </Show>
-              }
-            >
-              <span class="font-keifont">そつぎょう！</span>
-            </Show>
+            <StatusSwitch fallback={<span class="credit-missing">単位の内訳が未達です</span>}>
+              <Match when={status().isGraduationEligible}>
+                <span class="font-keifont">そつぎょう！</span>
+              </Match>
+              <Match when={status().isProvisionallyEligible}>
+                <span>卒業要件達成（要確認）</span>
+              </Match>
+              <Match when={remainingCredits() > 0}>
+                <span>卒業まであと&nbsp;{remainingCredits()}単位!</span>
+              </Match>
+            </StatusSwitch>
           </CardTitle>
           <Show when={status().totalInProgressCredits > 0}>
             <p class="text-sm text-muted-foreground">
@@ -123,12 +128,17 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
                   <CreditLine
                     label={total.label === "合計" ? total.label : total.label + "計"}
                     credits={total}
+                    labelSuffix={
+                      total.label === "合計" && reviewCourses().length > 0 ? (
+                        <ReviewPopover label="合計" courses={reviewCourses()} />
+                      ) : undefined
+                    }
                   />
                 </div>
               )}
             </For>
           </div>
-          <Show when={!status().isGraduationEligible}>
+          <Show when={!status().isGraduationEligible && !status().isProvisionallyEligible}>
             <CourseRecommendations input={props.input} />
           </Show>
           <RequirementTree

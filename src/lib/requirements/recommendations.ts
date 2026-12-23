@@ -339,7 +339,7 @@ export function recommendCourses(
   const evaluate = (input: UserCourseRecord[]) =>
     calculateRequirementStatus(requirements, input, lookups, master);
   const baseline = evaluate(projected);
-  if (baseline.isGraduationEligible) return [];
+  if (baseline.isGraduationEligible || baseline.isProvisionallyEligible) return [];
 
   const enrolled = projected.filter((course) => course.isPassed || course.grade === "認");
   const enrolledIds = new Set(enrolled.map((course) => course.courseId));

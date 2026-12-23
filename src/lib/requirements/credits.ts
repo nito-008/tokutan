@@ -102,7 +102,7 @@ export function creditTotals(status: RequirementStatus): CreditTotal[] {
       earnedCredits: status.totalEarnedCredits,
       inProgressCredits: status.totalInProgressCredits,
       requiredCredits: status.totalRequiredCredits,
-      isSatisfied: status.isGraduationEligible,
+      isSatisfied: status.isGraduationEligible || !!status.isProvisionallyEligible,
       subcategoryStatuses: subcategories,
     },
   ];

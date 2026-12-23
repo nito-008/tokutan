@@ -229,5 +229,29 @@ for (const [major, blocks] of Object.entries(examples)) {
       assert.equal(result.categoryStatuses[0].subcategoryStatuses[0].isSatisfied, false);
       assert.equal(result.isGraduationEligible, false);
     });
+
+    test(`${major} の専門英語Bが科目番号なしの認定なら125単位で卒業要件を仮達成する`, () => {
+      const correct = major === "esys-ies" ? "FG20222" : "FG40222";
+      const records = ids.map((id) =>
+        id === correct ? { ...passed(id), courseId: "", grade: "認" as const } : passed(id),
+      );
+      const result = calculateRequirementStatus(requirements, records, catalog, master);
+      const totals = creditTotals(result);
+      const [professionalRequired] = result.categoryStatuses[0].subcategoryStatuses;
+      const provisional = professionalRequired.matchedCourses.filter(
+        (course) => course.needsReview,
+      );
+      assert.deepEqual(
+        provisional.map((course) => [course.courseName, course.courseId, course.credits]),
+        [["専門英語B", "", 1]],
+      );
+      assert.equal(result.totalEarnedCredits, 125);
+      assert.equal(result.isGraduationEligible, false);
+      assert.equal(result.isProvisionallyEligible, true);
+      assert.ok(result.categoryStatuses.every((category) => category.isSatisfied));
+      assert.deepEqual(totals.map(creditShortage), [0, 0, 0]);
+      assert.ok(totals.every((total) => total.isSatisfied && !hasUnmetBreakdown(total)));
+      assert.deepEqual(recommendCourses(requirements, records, catalog, master), []);
+    });
   }
 }
