@@ -1,7 +1,7 @@
 import BadgeCheck from "lucide-solid/icons/badge-check";
 import Circle from "lucide-solid/icons/circle";
 import CircleCheck from "lucide-solid/icons/circle-check";
-import { type Component, createMemo, For, Show } from "solid-js";
+import { type Component, createMemo, createUniqueId, For, Show } from "solid-js";
 import {
   Accordion,
   AccordionContent,
@@ -38,7 +38,7 @@ export const RequirementTree: Component<RequirementTreeProps> = (props) => {
     <Accordion multiple={true} collapsible class="w-full">
       <For each={props.categoryStatuses}>
         {(category) => (
-          <AccordionItem value={category.categoryId} class="relative">
+          <AccordionItem value={category.categoryId}>
             <CategoryHeader category={category} />
             <AccordionContent>
               <div class="sm:pl-6 space-y-4">
@@ -96,29 +96,32 @@ export const RequirementTree: Component<RequirementTreeProps> = (props) => {
  * @returns 開閉ボタンと、折り畳み中も操作できる要確認ボタン
  */
 const CategoryHeader: Component<{ category: CategoryStatus }> = (props) => {
-  const courses = createMemo(() => reviewCourses(props.category));
-  const hasReview = () => courses().length > 0;
+  const triggerId = createUniqueId();
+  const line = (id?: string) => (
+    <div class="flex w-full min-w-0 items-start gap-2">
+      <span class="line-icon">
+        <StatusIcon isSatisfied={props.category.isSatisfied} />
+      </span>
+      <CreditLine label={props.category.categoryName} credits={props.category} triggerId={id} />
+    </div>
+  );
 
   return (
-    <>
-      <AccordionTrigger class={cn("hover:no-underline", hasReview() && "gap-10")}>
-        <div class="flex w-full min-w-0 items-start gap-2">
-          <span class="line-icon">
-            <StatusIcon isSatisfied={props.category.isSatisfied} />
-          </span>
-          <CreditLine
-            label={props.category.categoryName}
-            credits={props.category}
-            showReview={false}
-          />
+    <Show
+      when={reviewCourses(props.category).length > 0}
+      fallback={<AccordionTrigger class="hover:no-underline">{line()}</AccordionTrigger>}
+    >
+      <div class="grid grid-cols-1 [&>h3]:col-start-1 [&>h3]:row-start-1">
+        <AccordionTrigger
+          id={triggerId}
+          aria-labelledby={`${triggerId}-label ${triggerId}-details`}
+          class="justify-end hover:no-underline"
+        />
+        <div class="pointer-events-none relative col-start-1 row-start-1 py-4 pr-8 font-medium [&_button]:pointer-events-auto">
+          {line(triggerId)}
         </div>
-      </AccordionTrigger>
-      <Show when={hasReview()}>
-        <span class="line-icon absolute top-4 right-6">
-          <ReviewPopover label={props.category.categoryName} courses={courses()} />
-        </span>
-      </Show>
-    </>
+      </div>
+    </Show>
   );
 };
 
