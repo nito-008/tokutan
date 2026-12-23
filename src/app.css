@@ -34,6 +34,9 @@
   --color-page-muted: var(--color-gray-700);
   --color-page-title: var(--color-sky-700);
   --color-page-link: var(--color-sky-600);
+  --color-alert-warning: #fffbeb;
+  --color-alert-warning-foreground: #78350f;
+  --color-alert-warning-border: #b57a2b;
 }
 
 @font-face {
@@ -96,6 +99,10 @@
 
   .dark,
   [data-kb-theme="dark"] {
+    --color-alert-warning: #2d1c0b;
+    --color-alert-warning-foreground: #fde68a;
+    --color-alert-warning-border: #b87929;
+
     --background: 240 10% 3.9%;
     --foreground: 0 0% 98%;
 
@@ -209,6 +216,11 @@
   align-self: start;
   flex-shrink: 0;
   height: 1lh;
+}
+
+@utility list-middle-dot {
+  list-style-type: "・";
+  padding-inline-start: 1em;
 }
 
 ::-webkit-scrollbar {

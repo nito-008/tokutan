@@ -38,9 +38,16 @@ const Home: Component = () => {
         <Header onSettings={() => setShowSettingsDialog(true)} />
 
         <main class="page-container flex grow flex-col gap-6 pt-6 pb-10 sm:pt-10">
-          <Alert variant="destructive" class="bg-destructive-foreground px-4 py-3">
+          <Alert variant="warning" class="px-4 py-3">
             <AlertDescription class="text-balance">
-              判定結果が正しいかどうかは必ず最新の履修要覧や支援室などで確認するようにしましょう。このツールを利用したことにより卒業に失敗したとしても、開発者は責任を負いません。
+              <ul class="list-middle-dot">
+                <li>
+                  判定結果が正しいかどうかは必ず最新の履修要覧や支援室などで確認するようにしましょう
+                </li>
+                <li>
+                  このツールを利用したことにより卒業に失敗したとしても、開発者は責任を負いません
+                </li>
+              </ul>
             </AlertDescription>
           </Alert>
           <Show
