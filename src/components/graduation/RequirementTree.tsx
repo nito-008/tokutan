@@ -244,7 +244,7 @@ const StatusIcon: Component<{
   return props.isSatisfied ? (
     <CircleCheck class="size-4 text-status-passed" />
   ) : (
-    <Circle class="size-4 text-status-incomplete" />
+    <Circle class="size-4 text-status-incomplete fill-current" />
   );
 };
 

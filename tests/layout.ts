@@ -398,6 +398,22 @@ try {
     assert.equal(await trigger.getAttribute("aria-expanded"), "true", "科目明細を展開できない");
   }
 
+  for (const status of ["incomplete", "enrolled", "passed", "empty"]) {
+    const circles = page.locator(`svg.text-status-${status} circle`);
+    const colors = await circles.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { fill, stroke } = getComputedStyle(node);
+        return { fill, stroke };
+      }),
+    );
+    assert.ok(colors.length > 0, `${status} の丸がない`);
+    for (const { fill, stroke } of colors) {
+      assert.notEqual(stroke, "none", `${status} の輪郭がない`);
+      const solid = status === "incomplete" || status === "enrolled";
+      assert.equal(fill, solid ? stroke : "none", `${status} の丸の塗りが異なる`);
+    }
+  }
+
   const gradeSwitch = page.getByRole("switch");
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
