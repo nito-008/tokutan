@@ -33,10 +33,7 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
                   when={remainingCredits() > 0}
                   fallback={<span class="credit-missing">単位の内訳が未達です</span>}
                 >
-                  <>
-                    <span class="inline-block">合計{status().totalRequiredCredits}単位まで</span>
-                    <span class="inline-block">あと{remainingCredits()}単位</span>
-                  </>
+                  <span>卒業まであと&nbsp;{remainingCredits()}単位!</span>
                 </Show>
               }
             >

@@ -8,7 +8,7 @@ const Card: Component<ComponentProps<"div">> = (props) => {
   return (
     <div
       class={cn(
-        "flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4 text-card-foreground sm:p-6",
+        "flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4 text-card-foreground shadow-sm sm:p-6",
         local.class,
       )}
       {...others}
@@ -24,7 +24,10 @@ const CardHeader: Component<ComponentProps<"div">> = (props) => {
 const CardTitle: Component<ComponentProps<"h3">> = (props) => {
   const [local, others] = splitProps(props, ["class", "children"]);
   return (
-    <h3 class={cn("text-xl font-semibold text-balance", local.class)} {...others}>
+    <h3
+      class={cn("text-xl font-semibold tracking-tight text-balance sm:text-2xl", local.class)}
+      {...others}
+    >
       {local.children}
     </h3>
   );
