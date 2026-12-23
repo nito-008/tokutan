@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { DateTimeSchema, IdSchema } from "../common";
+import { DateTimeSchema, NonNegativeNumberSchema, IdSchema } from "../common";
 import { SubcategoryTypeSchema } from "./subcategory";
 
 /**
@@ -9,7 +9,7 @@ import { SubcategoryTypeSchema } from "./subcategory";
 export const MatchedCourseSchema = v.object({
   courseId: v.string(),
   courseName: v.string(),
-  credits: v.pipe(v.number(), v.minValue(0)),
+  credits: NonNegativeNumberSchema,
   grade: v.string(),
   isPassed: v.boolean(),
   isInProgress: v.boolean(),
@@ -19,17 +19,21 @@ export const MatchedCourseSchema = v.object({
 
 export type MatchedCourse = v.InferOutput<typeof MatchedCourseSchema>;
 
+const progressFields = {
+  earnedCredits: NonNegativeNumberSchema,
+  inProgressCredits: NonNegativeNumberSchema,
+  requiredCredits: NonNegativeNumberSchema,
+  maxCredits: v.optional(NonNegativeNumberSchema),
+  isSatisfied: v.boolean(),
+};
+
 /**
  * グループの充足状況
  */
 export const GroupStatusSchema = v.object({
   groupId: IdSchema,
-  isSatisfied: v.boolean(),
-  earnedCredits: v.pipe(v.number(), v.minValue(0)),
-  inProgressCredits: v.pipe(v.number(), v.minValue(0)),
-  namedInProgressCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
-  requiredCredits: v.pipe(v.number(), v.minValue(0)),
-  maxCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
+  ...progressFields,
+  namedInProgressCredits: v.optional(NonNegativeNumberSchema),
   matchedCourses: v.array(MatchedCourseSchema),
 });
 
@@ -41,11 +45,7 @@ export type GroupStatus = v.InferOutput<typeof GroupStatusSchema>;
 export const SubcategoryStatusSchema = v.object({
   subcategoryId: IdSchema,
   subcategoryType: SubcategoryTypeSchema,
-  earnedCredits: v.pipe(v.number(), v.minValue(0)),
-  inProgressCredits: v.pipe(v.number(), v.minValue(0)),
-  requiredCredits: v.pipe(v.number(), v.minValue(0)),
-  maxCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
-  isSatisfied: v.boolean(),
+  ...progressFields,
   groupStatuses: v.array(GroupStatusSchema),
   matchedCourses: v.array(MatchedCourseSchema),
 });
@@ -58,11 +58,7 @@ export type SubcategoryStatus = v.InferOutput<typeof SubcategoryStatusSchema>;
 export const CategoryStatusSchema = v.object({
   categoryId: IdSchema,
   categoryName: v.string(),
-  earnedCredits: v.pipe(v.number(), v.minValue(0)),
-  inProgressCredits: v.pipe(v.number(), v.minValue(0)),
-  requiredCredits: v.pipe(v.number(), v.minValue(0)),
-  maxCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
-  isSatisfied: v.boolean(),
+  ...progressFields,
   subcategoryStatuses: v.array(SubcategoryStatusSchema),
 });
 
@@ -73,9 +69,9 @@ export type CategoryStatus = v.InferOutput<typeof CategoryStatusSchema>;
  */
 export const RequirementStatusSchema = v.object({
   requirementsId: IdSchema,
-  totalEarnedCredits: v.pipe(v.number(), v.minValue(0)),
-  totalInProgressCredits: v.pipe(v.number(), v.minValue(0)),
-  totalRequiredCredits: v.pipe(v.number(), v.minValue(0)),
+  totalEarnedCredits: NonNegativeNumberSchema,
+  totalInProgressCredits: NonNegativeNumberSchema,
+  totalRequiredCredits: NonNegativeNumberSchema,
   isGraduationEligible: v.boolean(),
   isProvisionallyEligible: v.optional(v.boolean()),
   categoryStatuses: v.array(CategoryStatusSchema),

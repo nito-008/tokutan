@@ -82,7 +82,9 @@ export const db = {
    * @param data 取り込み対象の卒業要件
    * @returns 既存の要件と既定選択を上書きしない独立したコピー
    */
-  async addImportedRequirement(data: GraduationRequirements): Promise<GraduationRequirements> {
+  async addImportedRequirement(
+    data: Omit<GraduationRequirements, "createdAt" | "updatedAt">,
+  ): Promise<GraduationRequirements> {
     const now = new Date().toISOString();
     const imported = {
       ...data,

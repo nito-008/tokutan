@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { IdSchema, YearSchema } from "../common";
+import { NonNegativeNumberSchema, IdSchema, YearSchema } from "../common";
 import { CourseCategorySchema, GradeSchema } from "./grade";
 
 /**
@@ -16,7 +16,7 @@ export const TwinsCourseSchema = v.object({
   studentName: v.string(),
   courseId: v.string(),
   courseName: v.string(),
-  credits: v.pipe(v.number(), v.minValue(0)),
+  credits: NonNegativeNumberSchema,
   springGrade: v.string(),
   fallGrade: v.string(),
   finalGrade: GradeSchema,
@@ -34,7 +34,7 @@ export const UserCourseRecordSchema = v.object({
   id: IdSchema,
   courseId: v.string(),
   courseName: v.string(),
-  credits: v.pipe(v.number(), v.minValue(0)),
+  credits: NonNegativeNumberSchema,
   grade: GradeSchema,
   year: YearSchema,
   semester: SemesterSchema,

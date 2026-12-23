@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { IdSchema } from "../common";
+import { NonNegativeNumberSchema, IdSchema } from "../common";
 import { RequirementGroupSchema } from "./requirement-group";
 
 /**
@@ -27,6 +27,12 @@ const RequiredSubcategorySchema = v.object({
   groups: v.array(RequirementGroupSchema),
 });
 
+const creditRangeFields = {
+  minCredits: NonNegativeNumberSchema,
+  maxCredits: v.optional(NonNegativeNumberSchema),
+  groups: v.array(RequirementGroupSchema),
+};
+
 /**
  * 選択サブカテゴリ
  * 指定された単位数を取得する必要がある
@@ -34,9 +40,7 @@ const RequiredSubcategorySchema = v.object({
 const ElectiveSubcategorySchema = v.object({
   ...RequirementSubcategoryBaseSchema.entries,
   type: v.literal("elective"),
-  minCredits: v.pipe(v.number(), v.minValue(0)),
-  maxCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
-  groups: v.array(RequirementGroupSchema),
+  ...creditRangeFields,
 });
 
 /**
@@ -46,9 +50,7 @@ const ElectiveSubcategorySchema = v.object({
 const FreeSubcategorySchema = v.object({
   ...RequirementSubcategoryBaseSchema.entries,
   type: v.literal("free"),
-  minCredits: v.pipe(v.number(), v.minValue(0)),
-  maxCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
-  groups: v.array(RequirementGroupSchema),
+  ...creditRangeFields,
 });
 
 /**

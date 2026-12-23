@@ -1,108 +1,161 @@
-import type { CourseCategory, Grade, TwinsCourse } from "~/types";
+import { is } from "valibot";
+import {
+  isGrade,
+  isPassed,
+  isFailed,
+  isInProgress,
+  YearSchema,
+  type TwinsCourse,
+  type CourseCategory,
+} from "~/types";
 
-// CSVをパース
+/**
+ * @param csvContent TWINSの成績CSV
+ * @returns 全行が正常な場合の科目一覧
+ * @throws 不正な行があれば部分的な取り込みを防ぐために例外を投げる
+ */
 export function parseTwinsCsv(csvContent: string): TwinsCourse[] {
-  const lines = csvContent.trim().split("\n");
-
-  // ヘッダー行をスキップ
-  if (lines.length < 2) {
-    throw new Error("CSVファイルにデータがありません");
-  }
-
-  // ヘッダー確認
-  const header = lines[0];
-  if (!header.includes("学籍番号") || !header.includes("科目番号")) {
-    throw new Error("TWINSの成績CSVファイルではないようです");
-  }
-
-  const courses: TwinsCourse[] = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
-    try {
-      const course = parseCsvLine(line);
-      if (course) {
-        courses.push(course);
-      }
-    } catch (e) {
-      console.warn(`行 ${i + 1} のパースに失敗:`, e);
-    }
-  }
-
+  const { courses, rowErrors } = parseTwinsCsvDetailed(csvContent);
+  if (rowErrors.length) throw new Error(rowErrors.join("\n"));
   return courses;
 }
 
-// CSV行をパース（ダブルクォートとカンマを考慮）
-function parseCsvLine(line: string): TwinsCourse | null {
-  const values: string[] = [];
-  let current = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-
-    if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === "," && !inQuotes) {
-      values.push(current.trim());
-      current = "";
+/**
+ * @param text CSV全文
+ * @returns 空行を除いたレコードと開始行番号、引用符のエラー
+ */
+function* csvRecords(text: string) {
+  let start = 1,
+    line = 1;
+  let fields: string[] = [];
+  let field = "";
+  let quoted = false,
+    closed = false;
+  let error = "";
+  for (let i = 0; i <= text.length; i++) {
+    const c = text[i];
+    const newline = c === "\r" || c === "\n";
+    const crlf = c === "\r" && text[i + 1] === "\n";
+    if (quoted && c !== undefined) {
+      if (c === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          quoted = false;
+          closed = true;
+        }
+      } else {
+        field += c;
+        if (crlf) {
+          field += "\n";
+          i++;
+        }
+        if (newline) line++;
+      }
+      continue;
+    }
+    if (c === undefined || newline || c === ",") {
+      if (quoted) error = "引用符が閉じられていません";
+      if (fields.length || field.trim() || closed || error || c === ",") {
+        fields.push(field.trim());
+        if (c !== ",") yield { fields, start, error };
+      }
+      field = "";
+      closed = false;
+      if (c !== ",") {
+        fields = [];
+        error = "";
+        if (crlf) i++;
+        start = ++line;
+      }
+    } else if (c === '"' && !closed && !field.trim()) {
+      quoted = true;
+      field = "";
     } else {
-      current += char;
+      if (c === '"' || (closed && c.trim())) error = "引用符の位置が不正です";
+      field += c;
     }
   }
-  values.push(current.trim());
-
-  // 必要なフィールド数を確認
-  if (values.length < 11) {
-    return null;
-  }
-
-  const [
-    studentId,
-    studentName,
-    courseId,
-    courseName,
-    credits,
-    springGrade,
-    fallGrade,
-    finalGrade,
-    category,
-    year,
-    type,
-  ] = values;
-
-  // 認定科目にはTWINSが科目番号を付けないことがある。
-  if (!courseId && (finalGrade !== "認" || !courseName)) {
-    return null;
-  }
-
-  return {
-    studentId,
-    studentName,
-    courseId,
-    courseName: courseName.trim(),
-    credits: parseFloat(credits) || 0,
-    springGrade,
-    fallGrade,
-    finalGrade: parseGrade(finalGrade),
-    category: parseCategory(category),
-    year: parseInt(year, 10) || new Date().getFullYear(),
-    type,
-  };
 }
 
-// 成績をパース
-function parseGrade(grade: string): Grade {
-  const normalized = grade.trim();
-  const validGrades: Grade[] = ["A+", "A", "B", "C", "D", "P", "認", "履修中"];
+/**
+ * @param course 検査対象の科目
+ * @returns 科目の不正な項目を示すメッセージ
+ */
+function courseErrors(course: TwinsCourse): string[] {
+  const errors: string[] = [];
+  if (!course.courseName.trim()) errors.push("科目名がありません");
+  if (!course.courseId.trim() && course.finalGrade !== "認") errors.push("科目番号がありません");
+  if (!Number.isFinite(course.credits) || course.credits < 0) errors.push("単位数が不正です");
+  if (!is(YearSchema, course.year)) errors.push("年度が不正です");
+  return errors;
+}
 
-  for (const g of validGrades) {
-    if (normalized === g) return g;
+/**
+ * @param csvContent TWINSの成績CSV
+ * @returns 正常な科目と、不正なレコードの開始行ごとのエラー
+ */
+export function parseTwinsCsvDetailed(csvContent: string): {
+  courses: TwinsCourse[];
+  rowErrors: string[];
+} {
+  const records = csvRecords(csvContent);
+  const header = records.next().value;
+  if (!header) throw new Error("CSVファイルにデータがありません");
+  if (
+    header.error ||
+    !header.fields.some((f) => f.includes("学籍番号")) ||
+    !header.fields.some((f) => f.includes("科目番号"))
+  )
+    throw new Error("TWINSの成績CSVファイルではないようです");
+  const courses: TwinsCourse[] = [];
+  const rowErrors: string[] = [];
+  for (const { fields, start, error } of records) {
+    const prefix = "行 " + start + ": ";
+    if (error || fields.length !== 11) {
+      rowErrors.push(
+        prefix + (error || (fields.length < 11 ? "列数が不足しています" : "列数が多すぎます")),
+      );
+      continue;
+    }
+    const [
+      studentId,
+      studentName,
+      courseId,
+      courseName,
+      credits,
+      springGrade,
+      fallGrade,
+      rawGrade,
+      category,
+      year,
+      type,
+    ] = fields;
+    const finalGrade = rawGrade || "-";
+    if (!isGrade(finalGrade)) {
+      rowErrors.push(prefix + "総合評価が不正です");
+      continue;
+    }
+    const course: TwinsCourse = {
+      studentId,
+      studentName,
+      courseId,
+      courseName,
+      credits: /^[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)$/.test(credits) ? Number(credits) : NaN,
+      springGrade,
+      fallGrade,
+      finalGrade,
+      category: parseCategory(category),
+      year: /^[0-9]+$/.test(year) ? Number(year) : NaN,
+      type,
+    };
+    const errors = courseErrors(course);
+    if (errors.length) rowErrors.push(prefix + errors.join("、"));
+    else courses.push(course);
   }
-
-  return "-";
+  if (!courses.length && !rowErrors.length) throw new Error("CSVファイルにデータがありません");
+  return { courses, rowErrors };
 }
 
 // 科目区分をパース
@@ -129,9 +182,16 @@ export interface ValidationResult {
   };
 }
 
-// バリデーション
-export function validateTwinsCourses(courses: TwinsCourse[]): ValidationResult {
-  const errors: string[] = [];
+/**
+ * @param courses 検査対象の科目一覧
+ * @param rowErrors CSV解析時の行エラー
+ * @returns 検査結果と正常な科目の集計
+ */
+export function validateTwinsCourses(
+  courses: TwinsCourse[],
+  rowErrors: string[] = [],
+): ValidationResult {
+  const errors = [...rowErrors];
   const warnings: string[] = [];
 
   let passedCourses = 0;
@@ -140,20 +200,25 @@ export function validateTwinsCourses(courses: TwinsCourse[]): ValidationResult {
   let earnedCredits = 0;
   let totalCredits = 0;
 
-  for (const course of courses) {
+  for (const [index, course] of courses.entries()) {
+    const problems = courseErrors(course);
+    if (problems.length) {
+      errors.push("科目 " + (index + 1) + ": " + problems.join("、"));
+      continue;
+    }
     totalCredits += course.credits;
 
-    if (["A+", "A", "B", "C", "P", "認"].includes(course.finalGrade)) {
+    if (isPassed(course.finalGrade)) {
       passedCourses++;
       earnedCredits += course.credits;
-    } else if (course.finalGrade === "履修中") {
+    } else if (isInProgress(course.finalGrade)) {
       inProgressCourses++;
-    } else if (course.finalGrade === "D") {
+    } else if (isFailed(course.finalGrade)) {
       failedCourses++;
     }
 
     // 警告チェック
-    if (course.credits <= 0) {
+    if (course.credits === 0) {
       warnings.push(`${course.courseName}: 単位数が0以下です`);
     }
   }

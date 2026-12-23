@@ -1,13 +1,20 @@
 import { db } from "./index";
 
-// 設定を取得
-export async function getSetting<T>(key: string): Promise<T | undefined> {
+/**
+ * @param key 設定キー
+ * @returns 保存値。明示的な解除はnull、未登録ならundefined
+ */
+export async function getSetting<T>(key: string): Promise<T | null | undefined> {
   const setting = await db.settings.get(key);
-  return setting?.value as T | undefined;
+  return setting?.value as T | null | undefined;
 }
 
-// 設定を保存
-export async function setSetting<T>(key: string, value: T): Promise<void> {
+/**
+ * @param key 設定キー
+ * @param value 保存値または解除を示すnull
+ * @returns 保存完了時に解決するPromise
+ */
+export async function setSetting<T>(key: string, value: T | null): Promise<void> {
   await db.settings.put({ key, value });
 }
 

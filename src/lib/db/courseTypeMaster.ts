@@ -1,3 +1,5 @@
+import { fetchDistributedJson } from "./kdb";
+
 const MASTER_DATA_URL = "/data/course-types.json";
 
 export type CourseTypeMaster = Record<number, CourseTypeMasterNode[]>;
@@ -12,70 +14,91 @@ export interface CourseTypeMasterNode {
  * @returns 大学公式KdBから生成した学群の科目区分
  */
 export async function getCourseTypeMaster(signal?: AbortSignal): Promise<CourseTypeMaster> {
-  const response = await fetch(MASTER_DATA_URL, { cache: "no-store", signal });
-  if (!response.ok) throw new Error(`Failed to fetch master data: ${response.status}`);
-  return response.json();
+  return fetchDistributedJson(MASTER_DATA_URL, "master data", signal);
 }
 
+const categoryCache = new WeakMap<
+  CourseTypeMaster | CourseTypeMasterNode[],
+  Map<string, ReadonlySet<string>>
+>();
+
 /**
- * 指定されたカテゴリ階層に該当する科目番号のリストを取得
+ * @param master 年度別の科目区分、または単年度の大分類一覧
+ * @param majorCategory 大分類
+ * @param middleCategory 中分類。省略時は大分類全体
+ * @param minorCategory 小分類。中分類の指定時のみ有効
+ * @param year 年度別データの開講年度
+ * @returns 指定範囲内の科目番号の集合
  */
-export function getCourseIdsFromCategory(
-  master: CourseTypeMasterNode[],
+export function getCourseIdSetFromCategory(
+  master: CourseTypeMaster | CourseTypeMasterNode[],
   majorCategory: string,
   middleCategory?: string,
   minorCategory?: string,
-): string[] {
-  const courseIds: string[] = [];
-
-  // 大項目を探す
-  const majorNode = master.find((node) => node.name === majorCategory);
-  if (!majorNode) {
-    return courseIds;
+  year?: number,
+): ReadonlySet<string> {
+  let cache = categoryCache.get(master);
+  if (!cache) {
+    cache = new Map();
+    categoryCache.set(master, cache);
   }
-
-  // 中項目が指定されていない場合、大項目配下すべてを収集
-  if (!middleCategory) {
-    collectCourseIds(majorNode.children, courseIds);
-    return courseIds;
+  const path = [majorCategory];
+  if (middleCategory) {
+    path.push(middleCategory);
+    if (minorCategory) path.push(minorCategory);
   }
-
-  // 中項目を探す
-  const middleNode = majorNode.children.find(
-    (child): child is CourseTypeMasterNode =>
-      typeof child !== "string" && child.name === middleCategory,
-  );
-  if (!middleNode) {
-    return courseIds;
+  const key = JSON.stringify([year, ...path]);
+  const cached = cache.get(key);
+  if (cached) return cached;
+  let children: CourseTypeMasterNode["children"] = Array.isArray(master)
+    ? master
+    : year === undefined
+      ? []
+      : (master[year] ?? []);
+  for (const name of path) {
+    const node = children.find(
+      (child): child is CourseTypeMasterNode => typeof child !== "string" && child.name === name,
+    );
+    children = node?.children ?? [];
   }
-
-  // 小項目が指定されていない場合、中項目配下すべてを収集
-  if (!minorCategory) {
-    collectCourseIds(middleNode.children, courseIds);
-    return courseIds;
-  }
-
-  // 小項目を探す
-  const minorNode = middleNode.children.find(
-    (child): child is CourseTypeMasterNode =>
-      typeof child !== "string" && child.name === minorCategory,
-  );
-  if (!minorNode) {
-    return courseIds;
-  }
-
-  // 小項目配下の科目番号を収集
-  collectCourseIds(minorNode.children, courseIds);
-  return courseIds;
+  const ids = new Set<string>();
+  collectCourseIds(children, ids);
+  cache.set(key, ids);
+  return ids;
 }
 
 /**
- * 再帰的に科目番号を収集するヘルパー関数
+ * @param master 単年度の大分類一覧または年度別の科目区分
+ * @param majorCategory 大分類
+ * @param middleCategory 中分類
+ * @param minorCategory 小分類
+ * @param year 年度別データの開講年度
+ * @returns キャッシュと独立した科目番号の配列
  */
-function collectCourseIds(children: (CourseTypeMasterNode | string)[], courseIds: string[]): void {
+export function getCourseIdsFromCategory(
+  master: CourseTypeMasterNode[] | CourseTypeMaster,
+  majorCategory: string,
+  middleCategory?: string,
+  minorCategory?: string,
+  year?: number,
+): string[] {
+  return Array.from(
+    getCourseIdSetFromCategory(master, majorCategory, middleCategory, minorCategory, year),
+  );
+}
+
+/**
+ * @param children 対象区分の子要素
+ * @param courseIds 科目番号の追加先
+ * @returns 配下の科目番号を追加して終了
+ */
+function collectCourseIds(
+  children: (CourseTypeMasterNode | string)[],
+  courseIds: Set<string>,
+): void {
   for (const child of children) {
     if (typeof child === "string") {
-      courseIds.push(child);
+      courseIds.add(child);
     } else {
       collectCourseIds(child.children, courseIds);
     }

@@ -1,3 +1,4 @@
+import { nanoid } from "nanoid";
 import type { UserProfile } from "~/types";
 import { db } from "./index";
 import { getSetting, SettingKeys, setSetting } from "./settings";
@@ -36,7 +37,12 @@ export async function saveProfile(profile: UserProfile): Promise<string> {
   return data.id;
 }
 
-// プロファイルを作成
+/**
+ * @param name 表示名
+ * @param enrollmentYear 入学年度
+ * @param department 学類
+ * @returns 保存したプロファイル
+ */
 export async function createProfile(
   name: string,
   enrollmentYear: number,
@@ -44,7 +50,7 @@ export async function createProfile(
 ): Promise<UserProfile> {
   const now = new Date().toISOString();
   const profile: UserProfile = {
-    id: `profile-${Date.now()}`,
+    id: `profile-${nanoid()}`,
     name,
     enrollmentYear,
     department,
@@ -55,51 +61,55 @@ export async function createProfile(
   return profile;
 }
 
-// プロファイルを削除
+/**
+ * @param id 削除するプロファイルID
+ * @returns 関連データの削除と選択の変更が完了した時点で解決するPromise
+ */
 export async function deleteProfile(id: string): Promise<void> {
-  // 関連データも削除
-  await db.transaction("rw", [db.profiles, db.enrollment, db.coursePlans], async () => {
-    await db.profiles.delete(id);
-    await db.enrollment.where("profileId").equals(id).delete();
-    await db.coursePlans.where("profileId").equals(id).delete();
-  });
-
-  // アクティブプロファイルの場合はクリア
-  const activeId = await getSetting<string>(SettingKeys.ACTIVE_PROFILE_ID);
-  if (activeId === id) {
-    const remaining = await db.profiles.toArray();
-    if (remaining.length > 0) {
-      await setActiveProfile(remaining[0].id);
-    } else {
-      await setSetting(SettingKeys.ACTIVE_PROFILE_ID, null);
-    }
-  }
+  await db.transaction(
+    "rw",
+    [db.profiles, db.enrollment, db.coursePlans, db.settings],
+    async () => {
+      await db.profiles.delete(id);
+      await db.enrollment.where("profileId").equals(id).delete();
+      await db.coursePlans.where("profileId").equals(id).delete();
+      if ((await getSetting<string>(SettingKeys.ACTIVE_PROFILE_ID)) === id) {
+        const next = await db.profiles.toCollection().first();
+        await setSetting(SettingKeys.ACTIVE_PROFILE_ID, next?.id ?? null);
+      }
+    },
+  );
 }
 
-// 選択中の卒業要件を更新
+/**
+ * @param profileId プロファイルID
+ * @param requirementsId 選択する卒業要件ID
+ * @returns 保存した更新日時
+ */
 export async function updateSelectedRequirements(
   profileId: string,
   requirementsId: string,
-): Promise<void> {
-  await db.profiles.update(profileId, {
+): Promise<string> {
+  const updatedAt = new Date().toISOString();
+  const count = await db.profiles.update(profileId, {
     selectedRequirementsId: requirementsId,
-    updatedAt: new Date().toISOString(),
+    updatedAt,
   });
+  if (!count) throw new Error("Profile not found");
+  return updatedAt;
 }
 
-// デフォルトプロファイルを作成（初回起動時）
+/** @returns 選択済み、先頭、または初回作成したプロファイル */
 export async function ensureDefaultProfile(): Promise<UserProfile> {
-  const profiles = await getAllProfiles();
-  if (profiles.length > 0) {
-    // 既存のプロファイルがあればアクティブを確認
-    const active = await getActiveProfile();
-    if (active) return active;
-    await setActiveProfile(profiles[0].id);
-    return profiles[0];
-  }
-
-  // 新規作成
-  const profile = await createProfile("デフォルト", new Date().getFullYear(), "工学システム学類");
-  await setActiveProfile(profile.id);
-  return profile;
+  const active = await getActiveProfile();
+  if (active) return active;
+  return db.transaction("rw", db.profiles, db.settings, async () => {
+    const current = await getActiveProfile();
+    if (current) return current;
+    const profile =
+      (await db.profiles.toCollection().first()) ??
+      (await createProfile("デフォルト", new Date().getFullYear(), "工学システム学類"));
+    await setActiveProfile(profile.id);
+    return profile;
+  });
 }

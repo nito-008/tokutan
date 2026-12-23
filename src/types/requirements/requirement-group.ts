@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { IdSchema } from "../common";
+import { NonNegativeNumberSchema, IdSchema } from "../common";
 import { ExcludeRulesSchema, IncludeRulesSchema } from "./group-rule";
 
 /**
@@ -11,12 +11,12 @@ import { ExcludeRulesSchema, IncludeRulesSchema } from "./group-rule";
 export const RequirementGroupSchema = v.object({
   id: IdSchema,
   handbookLabel: v.optional(v.pipe(v.string(), v.minLength(1))),
-  requiredCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
-  minCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
-  maxCredits: v.optional(v.pipe(v.number(), v.minValue(0))),
+  requiredCredits: v.optional(NonNegativeNumberSchema),
+  minCredits: v.optional(NonNegativeNumberSchema),
+  maxCredits: v.optional(NonNegativeNumberSchema),
   includeRules: v.optional(IncludeRulesSchema),
   alternativeRules: v.optional(v.array(IncludeRulesSchema)),
-  courseCredits: v.optional(v.array(v.pipe(v.number(), v.minValue(0)))),
+  courseCredits: v.optional(v.array(NonNegativeNumberSchema)),
   excludeRules: v.optional(ExcludeRulesSchema),
 });
 

@@ -4,7 +4,9 @@ import * as v from "valibot";
  * 共通スキーマ定義
  */
 
-// UUID形式のID
+export const NonNegativeNumberSchema = v.pipe(v.number(), v.minValue(0));
+
+// 空でない識別子
 export const IdSchema = v.pipe(v.string(), v.minLength(1));
 export type Id = v.InferOutput<typeof IdSchema>;
 

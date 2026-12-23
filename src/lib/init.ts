@@ -10,20 +10,21 @@ export interface AppState {
   enrollment: EnrollmentData | null;
 }
 
-// アプリ初期化
-export async function initializeApp(): Promise<AppState> {
-  // プロファイルを確保
+export interface InitializedAppState extends AppState {
+  availableRequirements: GraduationRequirements[];
+}
+
+/** @returns プロファイル、選択中の要件、利用可能な要件一覧と履修データ */
+export async function initializeApp(): Promise<InitializedAppState> {
   const profile = await ensureDefaultProfile();
-
-  const available = await getAllRequirements();
-  const requirements = initialRequirement(available, profile.selectedRequirementsId);
-
-  // 履修データを取得
-  const enrollment = (await getEnrollment(profile.id)) || null;
-
+  const [availableRequirements, enrollment] = await Promise.all([
+    getAllRequirements(),
+    getEnrollment(profile.id),
+  ]);
   return {
     profile,
-    requirements,
-    enrollment,
+    availableRequirements,
+    requirements: initialRequirement(availableRequirements, profile.selectedRequirementsId),
+    enrollment: enrollment ?? null,
   };
 }

@@ -1,5 +1,6 @@
+import { nanoid } from "nanoid";
 import type { EnrollmentData, TwinsCourse, UserCourseRecord } from "~/types";
-import { isInProgress, isPassed } from "~/types";
+import { isFailed, isInProgress, isPassed } from "~/types";
 import { db } from "./index";
 
 // プロファイルの履修データを取得
@@ -7,9 +8,15 @@ export async function getEnrollment(profileId: string): Promise<EnrollmentData |
   return db.enrollment.where("profileId").equals(profileId).first();
 }
 
-// 履修データを保存
-export async function saveEnrollment(data: EnrollmentData): Promise<string> {
-  const now = new Date().toISOString();
+/**
+ * @param data 保存する履修データ
+ * @param now 保存時の更新日時
+ * @returns 履修データのID
+ */
+export async function saveEnrollment(
+  data: EnrollmentData,
+  now = new Date().toISOString(),
+): Promise<string> {
   const enrollment: EnrollmentData = {
     ...data,
     updatedAt: now,
@@ -19,7 +26,11 @@ export async function saveEnrollment(data: EnrollmentData): Promise<string> {
   return enrollment.id;
 }
 
-// TWINSデータから履修データを作成
+/**
+ * @param profileId 取り込み先のプロファイルID
+ * @param twinsCourses 解析済みの科目一覧
+ * @returns 保存した履修データ
+ */
 export async function importTwinsData(
   profileId: string,
   twinsCourses: TwinsCourse[],
@@ -27,8 +38,8 @@ export async function importTwinsData(
   const now = new Date().toISOString();
 
   // TWINSデータをUserCourseRecordに変換
-  const courses: UserCourseRecord[] = twinsCourses.map((tc, index) => ({
-    id: `course-${profileId}-${index}-${Date.now()}`,
+  const courses: UserCourseRecord[] = twinsCourses.map((tc) => ({
+    id: `course-${profileId}-${nanoid()}`,
     courseId: tc.courseId,
     courseName: tc.courseName,
     credits: tc.credits,
@@ -51,7 +62,7 @@ export async function importTwinsData(
     updatedAt: now,
   };
 
-  await saveEnrollment(enrollment);
+  await saveEnrollment(enrollment, now);
   return enrollment;
 }
 
@@ -71,7 +82,11 @@ export async function deleteEnrollment(profileId: string): Promise<void> {
   await db.enrollment.where("profileId").equals(profileId).delete();
 }
 
-// 単一科目を追加
+/**
+ * @param profileId プロファイルID
+ * @param course 追加する履修記録
+ * @returns 保存完了時に解決するPromise
+ */
 export async function addCourse(
   profileId: string,
   course: Omit<UserCourseRecord, "id">,
@@ -83,7 +98,7 @@ export async function addCourse(
 
   const newCourse: UserCourseRecord = {
     ...course,
-    id: `course-${profileId}-${Date.now()}`,
+    id: `course-${profileId}-${nanoid()}`,
   };
 
   enrollment.courses.push(newCourse);
@@ -99,7 +114,12 @@ export async function removeCourse(profileId: string, courseRecordId: string): P
   await saveEnrollment(enrollment);
 }
 
-// 科目を更新
+/**
+ * @param profileId プロファイルID
+ * @param courseRecordId 履修記録ID
+ * @param updates 変更項目
+ * @returns 更新完了時に解決するPromise
+ */
 export async function updateCourse(
   profileId: string,
   courseRecordId: string,
@@ -110,12 +130,20 @@ export async function updateCourse(
 
   const index = enrollment.courses.findIndex((c) => c.id === courseRecordId);
   if (index >= 0) {
-    enrollment.courses[index] = { ...enrollment.courses[index], ...updates };
+    const course = { ...enrollment.courses[index], ...updates };
+    if (updates.grade !== undefined) {
+      course.isPassed = updates.isPassed ?? isPassed(updates.grade);
+      course.isInProgress = updates.isInProgress ?? isInProgress(updates.grade);
+    }
+    enrollment.courses[index] = course;
     await saveEnrollment(enrollment);
   }
 }
 
-// 統計を取得
+/**
+ * @param profileId 集計対象のプロファイルID
+ * @returns 単位数と成績別の科目数
+ */
 export async function getEnrollmentStats(profileId: string): Promise<{
   totalCredits: number;
   earnedCredits: number;
@@ -125,24 +153,23 @@ export async function getEnrollmentStats(profileId: string): Promise<{
   inProgressCount: number;
 }> {
   const enrollment = await getEnrollment(profileId);
-  if (!enrollment) {
-    return {
-      totalCredits: 0,
-      earnedCredits: 0,
-      inProgressCredits: 0,
-      passedCount: 0,
-      failedCount: 0,
-      inProgressCount: 0,
-    };
-  }
-
-  const courses = enrollment.courses;
-  return {
-    totalCredits: courses.reduce((sum, c) => sum + c.credits, 0),
-    earnedCredits: courses.filter((c) => c.isPassed).reduce((sum, c) => sum + c.credits, 0),
-    inProgressCredits: courses.filter((c) => c.isInProgress).reduce((sum, c) => sum + c.credits, 0),
-    passedCount: courses.filter((c) => c.isPassed).length,
-    failedCount: courses.filter((c) => !c.isPassed && !c.isInProgress).length,
-    inProgressCount: courses.filter((c) => c.isInProgress).length,
+  const stats = {
+    totalCredits: 0,
+    earnedCredits: 0,
+    inProgressCredits: 0,
+    passedCount: 0,
+    failedCount: 0,
+    inProgressCount: 0,
   };
+  for (const { grade, credits } of enrollment?.courses ?? []) {
+    stats.totalCredits += credits;
+    if (isPassed(grade)) {
+      stats.earnedCredits += credits;
+      stats.passedCount++;
+    } else if (isInProgress(grade)) {
+      stats.inProgressCredits += credits;
+      stats.inProgressCount++;
+    } else if (isFailed(grade)) stats.failedCount++;
+  }
+  return stats;
 }

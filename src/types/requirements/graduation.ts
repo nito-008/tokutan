@@ -1,5 +1,11 @@
 import * as v from "valibot";
-import { DateTimeSchema, IdSchema, VersionSchema, YearSchema } from "../common";
+import {
+  NonNegativeNumberSchema,
+  DateTimeSchema,
+  IdSchema,
+  VersionSchema,
+  YearSchema,
+} from "../common";
 import { RequirementCategorySchema } from "./category";
 
 /**
@@ -12,7 +18,7 @@ export const GraduationRequirementsSchema = v.object({
   department: v.pipe(v.string(), v.minLength(1)),
   major: v.optional(v.string()),
   prefixes: v.optional(v.array(v.pipe(v.string(), v.minLength(1)))),
-  totalCredits: v.pipe(v.number(), v.minValue(0)),
+  totalCredits: NonNegativeNumberSchema,
   categories: v.array(RequirementCategorySchema),
   version: VersionSchema,
   isDefault: v.optional(v.boolean()),

@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { DateTimeSchema, IdSchema, YearSchema } from "../common";
+import { DateTimeSchema, NonNegativeNumberSchema, IdSchema, YearSchema } from "../common";
 import { SemesterSchema } from "./course-record";
 import { GradeSchema } from "./grade";
 
@@ -15,7 +15,7 @@ export type PlannedCourseStatus = v.InferOutput<typeof PlannedCourseStatusSchema
 export const PlannedCourseSchema = v.object({
   courseId: v.string(),
   courseName: v.string(),
-  credits: v.pipe(v.number(), v.minValue(0)),
+  credits: NonNegativeNumberSchema,
   status: PlannedCourseStatusSchema,
   actualGrade: v.optional(GradeSchema),
   notes: v.optional(v.string()),
