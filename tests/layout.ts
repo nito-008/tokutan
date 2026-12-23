@@ -1,39 +1,6 @@
 import assert from "node:assert/strict";
-import { realpath, stat } from "node:fs/promises";
-import { resolve, sep } from "node:path";
-import { chromium, type Locator, type Page } from "playwright-core";
-
-const origin = "http://localhost";
-const controls = '[data-layout="controls"]';
-const selects = `${controls} [aria-haspopup="listbox"]`;
-const upload = `${controls} > button`;
-const accordions = "main button[aria-expanded]:not([aria-haspopup])";
-const widths = [320, 390, 639, 640, 1023, 1024, 1440];
-
-const csv = [
-  "学籍番号,氏名,科目番号,科目名,単位数,春学期,秋学期,総合評価,科目区分,年度,備考",
-  `TEST,架空,ZZ00001,${"LongCourseName1234567890".repeat(8)},1.5,-,-,D,C,2024,`,
-  "TEST,架空,ZZ00002,架空の履修科目,2,-,-,履修中,C,2024,",
-  "TEST,架空,ZZ00003,架空の修得科目,1,-,-,A,C,2024,",
-].join("\n");
-
-/**
- * @param page 検証対象のページ
- */
-async function settle(page: Page) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-    );
-    await Promise.allSettled(
-      document
-        .getAnimations()
-        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
-        .map((animation) => animation.finished),
-    );
-  });
-}
+import type { Locator, Page } from "playwright-core";
+import { controls, launchBrowser, selects, upload, visitScreens, widths } from "./ui-scenarios.ts";
 
 /**
  * @param page 検証対象のページ
@@ -41,7 +8,6 @@ async function settle(page: Page) {
  * @param expanded 科目明細が展開されているか
  */
 async function checkLayout(page: Page, width: number, expanded = false) {
-  await settle(page);
   const failures = await page.evaluate(
     ({ width, expanded, controls, selects, upload }) => {
       const problems: string[] = [];
@@ -245,7 +211,6 @@ async function checkLayout(page: Page, width: number, expanded = false) {
  * @param width ビューポートのCSSピクセル幅
  */
 async function checkPopup(popup: Locator, width: number) {
-  await settle(popup.page());
   const failures = await popup.evaluate((popup) => {
     const viewport = document.documentElement.clientWidth;
     const box = popup.getBoundingClientRect();
@@ -269,171 +234,24 @@ async function checkPopup(popup: Locator, width: number) {
   assert.deepEqual(failures, [], `${width}px: ${failures.join("\n")}`);
 }
 
-const root = await realpath(".output/public");
-const browser = await chromium.launch(
-  process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: "chrome" },
-);
-
+const browser = await launchBrowser();
 try {
-  const context = await browser.newContext({
-    viewport: { width: widths[0], height: 900 },
-    serviceWorkers: "block",
-    reducedMotion: "reduce",
-  });
-
-  await context.route("**/*", async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (url.origin !== origin || request.method() !== "GET") {
-      await route.abort();
-      return;
-    }
-    try {
-      const pathname = decodeURIComponent(url.pathname);
-      const candidate = resolve(root, pathname === "/" ? "index.html" : `.${pathname}`);
-      assert(candidate.startsWith(root + sep));
-      const file = await realpath(candidate);
-      assert(file.startsWith(root + sep) && (await stat(file)).isFile());
-      await route.fulfill({ path: file });
-    } catch {
-      await route.fulfill({ status: 404, body: "Not found" });
-    }
-  });
-
-  await context.routeWebSocket("**/*", (socket) => socket.close());
-
-  const page = await context.newPage();
-  await page.goto(origin);
-  await page.locator(selects).nth(2).waitFor();
-
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 900 });
-    await checkLayout(page, width);
-  }
-
-  await page.setViewportSize({ width: widths[0], height: 900 });
-  const listbox = page.locator('[role="listbox"]');
-  for (const select of await page.locator(selects).all()) {
-    await select.press("ArrowDown");
-    await listbox.waitFor();
-    await checkPopup(listbox, widths[0]);
-    await page.keyboard.press("Escape");
-    await listbox.waitFor({ state: "detached" });
-    await settle(page);
-  }
-
-  const dialog = page.locator('[role="dialog"]');
-  await page.getByRole("banner").getByRole("button").press("Enter");
-  await dialog.waitFor();
-  await settle(page);
-  for (const [index, select] of (await page.locator(selects).all()).entries()) {
-    const selected = await select.getAttribute("title");
-    assert.ok(selected);
-    const trigger = dialog.locator('[aria-haspopup="listbox"]').nth(index);
-    await trigger.waitFor();
-    await trigger.scrollIntoViewIfNeeded();
-    await trigger.press("ArrowDown");
-    await listbox.waitFor();
-    await checkPopup(listbox, widths[0]);
-
-    const options = (await listbox.locator('[role="option"]').allTextContents()).map((text) =>
-      text.trim(),
-    );
-    const optionIndex = options.indexOf(selected);
-    assert.ok(optionIndex >= 0, `設定画面の選択肢に「${selected}」がない`);
-    await page.keyboard.press("Home");
-    for (let i = 0; i < optionIndex; i++) {
-      await page.keyboard.press("ArrowDown");
-    }
-    assert.equal(
-      await listbox.evaluate((node) =>
-        node.contains(document.activeElement) ? document.activeElement?.textContent?.trim() : null,
-      ),
-      selected,
-      "設定画面の選択肢にキーボードで移動できない",
-    );
-    await page.keyboard.press("Enter");
-    // 非表示の間も閉じるアニメーション中のポータルがフォーカスを保持する。
-    await listbox.waitFor({ state: "detached" });
-    await settle(page);
-    assert.equal(
-      (await trigger.locator(":scope > span").textContent())?.trim(),
-      selected,
-      "設定画面の選択値が更新されない",
-    );
-  }
-  await checkPopup(dialog, widths[0]);
-  assert.ok(
-    await dialog.evaluate((node) => {
-      const limit = innerHeight * 0.85 + 1;
-      return (
-        parseFloat(getComputedStyle(node).maxHeight) <= limit &&
-        node.getBoundingClientRect().height <= limit
+  await visitScreens(browser, ".output/public", async ({ page, state, width, popup }) => {
+    if (!popup) return checkLayout(page, width, state === "courses");
+    await checkPopup(popup, width);
+    if (state === "settings") {
+      assert.ok(
+        await popup.evaluate((node) => {
+          const limit = innerHeight * 0.85 + 1;
+          return (
+            parseFloat(getComputedStyle(node).maxHeight) <= limit &&
+            node.getBoundingClientRect().height <= limit
+          );
+        }),
+        "設定画面の高さ上限が画面の85%を超える",
       );
-    }),
-    "設定画面の高さ上限が画面の85%を超える",
-  );
-  await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "detached" });
-  await settle(page);
-
-  await page.locator(upload).click();
-  await dialog.waitFor();
-  await checkPopup(dialog, widths[0]);
-  await dialog.locator('input[type="file"]').setInputFiles({
-    name: "layout.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from(csv),
-  });
-  await dialog.waitFor({ state: "detached" });
-
-  const triggers = page.locator(accordions);
-  await triggers.nth(1).waitFor();
-  await page.locator('[data-layout="recommendations"] > summary').click();
-  await page.locator('[data-layout="candidate"]').first().waitFor();
-  const first = triggers.first();
-  const last = triggers.last();
-  for (const trigger of [first, last]) {
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
-    assert.equal(await trigger.getAttribute("aria-expanded"), "true", "科目明細を展開できない");
-  }
-
-  for (const status of ["incomplete", "enrolled", "passed", "empty"]) {
-    const circles = page.locator(`svg.text-status-${status} circle`);
-    const colors = await circles.evaluateAll((nodes) =>
-      nodes.map((node) => {
-        const { fill, stroke } = getComputedStyle(node);
-        return { fill, stroke };
-      }),
-    );
-    assert.ok(colors.length > 0, `${status} の丸がない`);
-    for (const { fill, stroke } of colors) {
-      assert.notEqual(stroke, "none", `${status} の輪郭がない`);
-      const solid = status === "incomplete" || status === "enrolled";
-      assert.equal(fill, solid ? stroke : "none", `${status} の丸の塗りが異なる`);
     }
-  }
-
-  const gradeSwitch = page.getByRole("switch");
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 900 });
-    await checkLayout(page, width, true);
-    const wasChecked = await gradeSwitch.isChecked();
-    await gradeSwitch.press("Space");
-    assert.notEqual(
-      await gradeSwitch.isChecked(),
-      wasChecked,
-      `${width}px: 成績表示の切替ができない`,
-    );
-    await checkLayout(page, width, true);
-  }
-
-  for (const trigger of [last, first]) {
-    await trigger.click();
-    assert.equal(await trigger.getAttribute("aria-expanded"), "false", "科目明細を閉じられない");
-  }
-  await checkLayout(page, widths[widths.length - 1]);
-
+  });
   console.log(`レイアウト検査成功 (${widths.join(", ")}px)`);
 } finally {
   await browser.close();

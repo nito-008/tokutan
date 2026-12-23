@@ -17,7 +17,7 @@ class GuardTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name)
         self.env = {k: v for k, v in os.environ.items()
-                    if not k.startswith(("GIT_", "TOKUTAN_APPROVED_"))}
+                    if not k.startswith(("GIT_", "TOKUTAN_APPROVED_", "TOKUTAN_UI_SCOPE"))}
         self.git("init", "-q")
         self.git("config", "user.name", "Test")
         self.git("config", "user.email", "test@example.invalid")
@@ -30,11 +30,43 @@ class GuardTest(unittest.TestCase):
             hook.write_text("#!/bin/sh\n" + (ROOT / ".husky" / name).read_text())
             hook.chmod(0o755)
         (self.repo / "package.json").write_text(json.dumps({
-            "scripts": {"verify": "test -f pass"}
+            "scripts": {"verify": "test -f pass", "build": "node tests/build.cjs"}
         }))
         (self.repo / "pass").touch()
+        (self.repo / "node_modules").mkdir()
+        (self.repo / "visual.txt").write_text("initial")
+        (self.repo / "default.css").touch()
+        tests = self.repo / "tests"
+        tests.mkdir()
+        (tests / "build.cjs").write_text("""
+const fs = require('node:fs');
+fs.mkdirSync('.output/public', {recursive: true});
+fs.copyFileSync('visual.txt', '.output/public/visual.txt');
+fs.writeFileSync('.output/public/modules.txt', fs.realpathSync('node_modules'));
+""")
+        (tests / "compare-ui.ts").write_text("""
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const [head, stage] = process.argv.slice(2);
+assert(path.isAbsolute(head) && path.isAbsolute(stage));
+const headRoot = path.resolve(head, '../..');
+const stageRoot = path.resolve(stage, '../..');
+assert.equal(process.cwd(), stageRoot);
+assert.notEqual(headRoot, stageRoot);
+assert(!headRoot.startsWith(stageRoot + path.sep));
+assert(!stageRoot.startsWith(headRoot + path.sep));
+const read = (root, file) => fs.readFileSync(path.join(root, file), 'utf8');
+assert.equal(read(head, 'modules.txt'), read(stage, 'modules.txt'));
+assert.equal(read(head, 'visual.txt'), 'initial');
+assert.notEqual(read(stage, 'visual.txt'), 'unstaged');
+if (process.env.TOKUTAN_UI_SCOPE) {
+  assert.equal(read(stage, 'visual.txt'), process.env.TOKUTAN_UI_SCOPE);
+}
+if (read(stage, 'visual.txt') === 'broken') throw new Error('UI comparison failed');
+""")
         self.git("add", ".")
-        self.git("commit", "-qm", "initial")
+        self.git("commit", "-qm", "initial", TOKUTAN_APPROVED_UI=self.git("write-tree"))
 
     def git(self, *args, ok=True, **extra):
         """失敗するときも終了コードと理由を検証できるようにする。"""
@@ -58,6 +90,36 @@ class GuardTest(unittest.TestCase):
         self.git("add", "example.tsx")
         self.git("commit", "-qm", "ui", ok=False, TOKUTAN_APPROVED_UI=approval)
         self.git("commit", "-qm", "ui", TOKUTAN_APPROVED_UI=self.git("write-tree"))
+
+    def test_ui_comparison_builds_head_and_stage(self):
+        (self.repo / "tailwind.config.js").touch()
+        visual = self.repo / "visual.txt"
+        visual.write_text("staged")
+        self.git("add", "tailwind.config.js", "visual.txt")
+        approval = self.git("write-tree")
+        visual.write_text("unstaged")
+        (self.repo / "tests/compare-ui.ts").write_text("throw new Error('unstaged');")
+        self.assertIn("TOKUTAN_APPROVED_UI", self.git("commit", "-qm", "ui", ok=False))
+        self.git("commit", "-qm", "ui", TOKUTAN_APPROVED_UI=approval, TOKUTAN_UI_SCOPE="staged")
+
+    def test_ui_comparison_failure_prevents_approved_commit(self):
+        (self.repo / "example.tsx").touch()
+        (self.repo / "visual.txt").write_text("broken")
+        self.git("add", "example.tsx", "visual.txt")
+        head = self.git("rev-parse", "HEAD")
+        self.assertIn("UI comparison failed", self.git("commit", "-qm", "ui", ok=False,
+                                                       TOKUTAN_APPROVED_UI=self.git("write-tree")))
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+
+    def test_compare_ui_can_run_without_commit_approval(self):
+        (self.repo / "visual.txt").write_text("broken")
+        self.git("add", "visual.txt")
+        head = self.git("rev-parse", "HEAD")
+        result = subprocess.run(["python3", "scripts/guard.py", "compare-ui"], cwd=self.repo,
+                                env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("UI comparison failed", result.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
 
     def test_publish_requires_separate_approval(self):
         head = self.git("rev-parse", "HEAD")
