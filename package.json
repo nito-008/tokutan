@@ -28,7 +28,7 @@
     "test:guards": "python3 -B -m unittest discover -s tests -p 'test_guard*.py' && python3 -B tests/test_delegation.py"
   },
   "dependencies": {
-    "@kobalte/core": "0.13.15",
+    "@kobalte/core": "2.1.1",
     "@solidjs/router": "1.0.3",
     "@solidjs/start": "2.2.5",
     "chart.js": "4.6.3",
