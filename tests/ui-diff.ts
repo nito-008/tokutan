@@ -10,7 +10,15 @@ export async function snapshot(page: Page): Promise<Snapshot> {
   return page.evaluate(() => {
     const result: Record<string, string[]> = {};
     const regions =
-      "[data-layout],header,main,footer,[role=dialog],[role=listbox],[role=alert],h1,h2,h3,h4,h5,h6";
+      "[data-layout],header,main,footer,summary,[role=dialog],[role=listbox],[role=alert],h1,h2,h3,h4,h5,h6";
+    const boundaries = new Map<Element, DOMRect[]>();
+    for (const child of document.querySelectorAll(regions)) {
+      if (!child.checkVisibility()) continue;
+      const parent = child.parentElement?.closest(regions) ?? document.body;
+      const boxes = boundaries.get(parent) ?? [];
+      boxes.push(child.getBoundingClientRect());
+      boundaries.set(parent, boxes);
+    }
     const walker = document.createTreeWalker(
       document.body,
       NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
@@ -21,10 +29,10 @@ export async function snapshot(page: Page): Promise<Snapshot> {
       const text = node.nodeType === Node.TEXT_NODE;
       if (text && !node.textContent?.trim()) continue;
       const el = node instanceof Element ? node : node.parentElement;
-      if (!el || el.closest("script,style,noscript,[hidden]")) continue;
+      // 閉じた details の内側でも getClientRects は矩形を返す場合がある。
+      if (!el?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const style = getComputedStyle(el);
-      if (style.visibility !== "visible" || style.clip !== "auto" || !el.getClientRects().length)
-        continue;
+      if (style.clip !== "auto") continue;
       const root = el.closest(regions) ?? document.body;
       const region =
         root.getAttribute("data-layout") || root.getAttribute("role") || root.localName;
@@ -35,9 +43,19 @@ export async function snapshot(page: Page): Promise<Snapshot> {
         if ((kind === "type" || kind === "color") && entries.at(-1) === value) return;
         entries.push(value);
       };
-      // 領域の手前で折り返しが増えても後続の領域を一括で変更扱いしない。
+      // 上の領域の行数に引きずられないよう、同じ列の直前の領域からの距離を測る。
       const position = (box: DOMRect) => {
-        const top = root.getBoundingClientRect().top;
+        let top = root.getBoundingClientRect().top;
+        for (const other of boundaries.get(root) ?? []) {
+          if (
+            other.bottom > top &&
+            other.bottom <= box.top &&
+            other.left < box.right &&
+            other.right > box.left
+          ) {
+            top = other.bottom;
+          }
+        }
         record("layout", ...[box.left, box.top - top, box.width, box.height].map(Math.round));
       };
       if (text) {
