@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@kobalte/core": "0.13.15",
-    "@solidjs/router": "1.0.3",
+    "@solidjs/router": "2.0.1",
     "@solidjs/start": "2.2.5",
     "chart.js": "4.6.3",
     "class-variance-authority": "0.7.1",
