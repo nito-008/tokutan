@@ -9,6 +9,7 @@ import type {
 import { calculateRequirementStatus } from "../calculator/requirements";
 import { type Candidate, compileRule, normalizeName } from "../calculator/rules";
 import type { CourseTypeMaster } from "../db/courseTypeMaster";
+import { getGroupLabel } from "./condition";
 import { getPhysicalEducationLabel } from "./label";
 import { getSubcategoryLabel } from "./subcategory";
 
@@ -125,8 +126,7 @@ function collectShortages(
         );
         if (!missingCredits) continue;
         const groupLabel =
-          getPhysicalEducationLabel(group) ??
-          `${label}（${groupTitle(group, groupIndex, sub.groups)}）`;
+          getPhysicalEducationLabel(group) ?? `${label}（${getGroupLabel(sub, groupIndex)}）`;
         (isRequired ? required : groups).push({
           label: groupLabel,
           missingCredits,
@@ -167,26 +167,6 @@ function collectShortages(
     });
   }
   return [...required, ...groups, ...columns];
-}
-
-/** @returns 要覧で共通の見出しを持つ科目群でも、個々の条件が分かる名前 */
-function groupTitle(group: RequirementGroup, index: number, siblings: RequirementGroup[]) {
-  const heading = group.handbookLabel?.replaceAll("\n", "・");
-  if (
-    heading &&
-    siblings.filter((sibling) => sibling.handbookLabel === group.handbookLabel).length === 1
-  )
-    return heading;
-
-  const rule = group.includeRules;
-  const categories = rule?.categories?.map(
-    (c) => c.minorCategory ?? c.middleCategory ?? c.majorCategory,
-  );
-  if (categories?.length) {
-    const qualifiers = categories.map((name) => /（([^（）]+)）$/.exec(name)?.[1] ?? name);
-    return heading ? `${heading}・${[...new Set(qualifiers)].join("・")}` : categories.join("・");
-  }
-  return rule?.courseNames?.join("・") || rule?.prefixes?.join("・") || `科目群 ${index + 1}`;
 }
 
 /** @returns 科目の再割り当てで総単位・各下限・指定必修が悪化していないか */

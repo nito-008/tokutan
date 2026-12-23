@@ -1,3 +1,4 @@
+import ChevronDown from "lucide-solid/icons/chevron-down";
 import Circle from "lucide-solid/icons/circle";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import { type Component, createMemo, For, Show } from "solid-js";
@@ -9,14 +10,13 @@ import {
 } from "~/components/ui/accordion";
 import { Badge } from "~/components/ui/badge";
 import { Separator } from "~/components/ui/separator";
-import { getPhysicalEducationLabel } from "~/lib/requirements/label";
+import { getGroupCondition } from "~/lib/requirements/condition";
 import { getSubcategoryLabel } from "~/lib/requirements/subcategory";
 import type {
   CategoryStatus,
   GraduationRequirements,
   GroupStatus,
   MatchedCourse,
-  RequirementGroup,
   RequirementSubcategory,
   SubcategoryStatus,
 } from "~/types";
@@ -99,10 +99,7 @@ interface SubcategoryPanelProps {
 }
 
 const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
-  const groupDefinitions: RequirementGroup[] = props.definition?.groups ?? [];
-  const hasCourseNamesRule = (group?: RequirementGroup): boolean => {
-    return Array.isArray(group?.includeRules?.courseNames);
-  };
+  const isRequired = () => props.subcategory.subcategoryType === "required";
 
   return (
     <div class="border border-border rounded-xl p-3 space-y-4">
@@ -117,57 +114,32 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
       </div>
 
       <div class="space-y-4">
-        {props.subcategory.subcategoryType === "required" ? (
-          <div class="space-y-4">
-            <Show
-              when={props.subcategory.groupStatuses.length > 0}
-              fallback={
-                <div class="space-y-2">
-                  <Separator />
-                  <div class="space-y-1">
-                    <For each={props.subcategory.matchedCourses}>
-                      {(course) => <CourseItem course={course} showGrades={props.showGrades} />}
-                    </For>
-                    <Show when={props.subcategory.matchedCourses.length === 0}>
-                      <p class="text-sm text-muted-foreground">該当する科目がありません</p>
-                    </Show>
-                  </div>
-                </div>
-              }
-            >
-              <For each={props.subcategory.groupStatuses}>
-                {(groupStatus) => {
-                  const groupDefinition = groupDefinitions.find(
-                    (group) => group.id === groupStatus.groupId,
-                  );
-                  const showHeader = !hasCourseNamesRule(groupDefinition);
-                  return (
-                    <ConditionBlock
-                      groupStatus={groupStatus}
-                      groupDefinition={groupDefinition}
-                      showHeader={showHeader}
-                      showGrades={props.showGrades}
-                    />
-                  );
-                }}
-              </For>
-            </Show>
-          </div>
-        ) : (
-          <div class="space-y-4">
-            <For each={props.subcategory.groupStatuses}>
-              {(groupStatus) => (
-                <ConditionBlock
-                  groupStatus={groupStatus}
-                  groupDefinition={groupDefinitions.find(
-                    (group) => group.id === groupStatus.groupId,
-                  )}
-                  showGrades={props.showGrades}
-                />
-              )}
-            </For>
-          </div>
-        )}
+        <Show
+          when={!isRequired() || props.subcategory.groupStatuses.length > 0}
+          fallback={
+            <div class="space-y-2">
+              <Separator />
+              <div class="space-y-1">
+                <For each={props.subcategory.matchedCourses}>
+                  {(course) => <CourseItem course={course} showGrades={props.showGrades} />}
+                </For>
+                <Show when={props.subcategory.matchedCourses.length === 0}>
+                  <p class="text-sm text-muted-foreground">該当する科目がありません</p>
+                </Show>
+              </div>
+            </div>
+          }
+        >
+          <For each={props.subcategory.groupStatuses}>
+            {(groupStatus) => (
+              <ConditionBlock
+                groupStatus={groupStatus}
+                definition={props.definition}
+                showGrades={props.showGrades}
+              />
+            )}
+          </For>
+        </Show>
       </div>
     </div>
   );
@@ -175,18 +147,44 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
 
 interface ConditionBlockProps {
   groupStatus: GroupStatus;
-  groupDefinition?: RequirementGroup;
-  showHeader?: boolean;
+  definition?: RequirementSubcategory;
   showGrades?: boolean;
 }
 
 const ConditionBlock: Component<ConditionBlockProps> = (props) => {
-  const description = formatGroupConditionLabel(props.groupDefinition);
+  const condition = createMemo(() => {
+    const definition = props.definition;
+    const index = definition?.groups.findIndex((group) => group.id === props.groupStatus.groupId);
+    return definition && index !== undefined && index >= 0
+      ? getGroupCondition(definition, index)
+      : { label: "条件情報なし", rows: [] };
+  });
 
   return (
     <div class="space-y-2">
-      <Show when={props.showHeader !== false}>
-        <CreditLine label={description} credits={props.groupStatus} />
+      <Show when={condition().label}>
+        {(label) => <CreditLine label={label()} credits={props.groupStatus} />}
+      </Show>
+      <Show when={condition().rows.length > 0}>
+        <details class="group text-xs text-muted-foreground">
+          <summary class="flex w-fit cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">
+            <ChevronDown class="size-3 shrink-0 group-open:rotate-180" aria-hidden="true" />
+            <span class="group-open:hidden">算入条件を見る</span>
+            <span class="hidden group-open:inline">算入条件を閉じる</span>
+          </summary>
+          <dl class="mt-2 space-y-2 rounded-md bg-muted/30 p-3 text-foreground">
+            <For each={condition().rows}>
+              {(row) => (
+                <div class="min-w-0 space-y-0.5 sm:grid sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)] sm:gap-2 sm:space-y-0">
+                  <dt class="font-medium [overflow-wrap:anywhere]">{row.label}</dt>
+                  <dd class="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">{row.value}</dd>
+                </div>
+              )}
+            </For>
+          </dl>
+        </details>
+      </Show>
+      <Show when={condition().label}>
         <Separator />
       </Show>
       <div class="space-y-1">
@@ -199,72 +197,6 @@ const ConditionBlock: Component<ConditionBlockProps> = (props) => {
       </div>
     </div>
   );
-};
-
-const formatGroupConditionLabel = (group?: RequirementGroup): string => {
-  if (!group) {
-    return "条件情報なし";
-  }
-
-  const physicalEducation = getPhysicalEducationLabel(group);
-  if (physicalEducation) return physicalEducation;
-
-  const rules = group.includeRules;
-  const exclude = group.excludeRules;
-
-  // Include conditions
-  const prefixNames = (rules?.prefixes ?? []).filter(Boolean);
-  const specificCourseNames = (rules?.courseNames ?? []).filter(Boolean);
-  const categoryNames = (rules?.categories ?? []).flatMap((cat) => {
-    if (cat.minorCategory) return [cat.minorCategory];
-    if (cat.middleCategory) return [cat.middleCategory];
-    if (cat.majorCategory) return [cat.majorCategory];
-    return [];
-  });
-
-  // Exclude conditions
-  const excludePrefixes = (exclude?.prefixes ?? []).filter(Boolean);
-  const excludeCourseNames = (exclude?.courseNames ?? []).filter(Boolean);
-  const excludeCategoryNames = (exclude?.categories ?? []).flatMap((cat) => {
-    if (cat.minorCategory) return [cat.minorCategory];
-    if (cat.middleCategory) return [cat.middleCategory];
-    if (cat.majorCategory) return [cat.majorCategory];
-    return [];
-  });
-
-  const parts: string[] = [];
-
-  // Include conditions
-  if (prefixNames.length) {
-    parts.push(`「${prefixNames.join(", ")}」で始まる科目`);
-  }
-
-  if (categoryNames.length) {
-    const categoryText = categoryNames.join("、");
-    parts.push(parts.length ? `\n${categoryText}` : categoryText);
-  }
-
-  if (specificCourseNames.length) {
-    parts.push(specificCourseNames.join("、"));
-  }
-
-  // Exclude conditions
-  const excludeParts: string[] = [];
-  if (excludePrefixes.length) {
-    excludeParts.push(`「${excludePrefixes.join(", ")}」で始まる科目`);
-  }
-  if (excludeCategoryNames.length) {
-    excludeParts.push(excludeCategoryNames.join("、"));
-  }
-  if (excludeCourseNames.length) {
-    excludeParts.push(excludeCourseNames.join("、"));
-  }
-
-  if (excludeParts.length > 0) {
-    parts.push(`除外: ${excludeParts.join("、")}`);
-  }
-
-  return parts.length > 0 ? parts.join(" ・ ") : `グループ ${group.id}`;
 };
 
 const CourseItem: Component<{ course: MatchedCourse; showGrades?: boolean }> = (props) => {
