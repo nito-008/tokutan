@@ -133,7 +133,7 @@ const SubcategoryPanel: Component<SubcategoryPanelProps> = (props) => {
           labelIcon={<StatusIcon isSatisfied={props.subcategory.isSatisfied} />}
           labelSuffix={
             unnamedSections().length > 0 ? (
-              <ConditionPopover sections={unnamedSections()} label={unnamedLabel()} />
+              <ConditionPopover sections={unnamedSections()} label={unnamedLabel()} class="ml-2" />
             ) : undefined
           }
         />

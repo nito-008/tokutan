@@ -1,10 +1,12 @@
 import * as Popover from "@kobalte/core/popover";
 import Info from "lucide-solid/icons/info";
 import { type Component, createSignal, For, onCleanup } from "solid-js";
+import { cn } from "~/lib/utils";
 
 interface ConditionPopoverProps {
   label: string;
   sections: { label: string; value: string }[][];
+  class?: string;
 }
 
 /**
@@ -48,7 +50,10 @@ export const ConditionPopover: Component<ConditionPopoverProps> = (props) => {
       <Popover.Trigger
         ref={(element) => (trigger = element)}
         aria-label={label()}
-        class="relative ml-1 inline-flex size-4 cursor-pointer items-center justify-center align-text-bottom rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none before:absolute before:-inset-1"
+        class={cn(
+          "relative ml-1 inline-flex size-4 cursor-pointer items-center justify-center align-text-bottom rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none before:absolute before:-inset-1",
+          props.class,
+        )}
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
         onFocus={() => {
