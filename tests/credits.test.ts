@@ -6,6 +6,7 @@ import {
   creditShortage,
   creditTotals,
   formatCreditPercentage,
+  graduationChartCredits,
   hasUnmetBreakdown,
 } from "../src/lib/requirements/credits";
 import type { GraduationRequirements, UserCourseRecord } from "../src/types";
@@ -113,6 +114,32 @@ test("履修中の単位を差し引き、下限のない区分や端数誤差�
     creditShortage({ earnedCredits: 0.7, inProgressCredits: 0.1, requiredCredits: 0.8 }),
     0,
   );
+});
+
+test("円グラフの未修得部分は履修中と残りの不足に重複なく分かれる", () => {
+  const cases = [
+    { earned: 0, required: 124, pending: 0, chartPending: 0, remaining: 124 },
+    { earned: 100.5, required: 124, pending: 13, chartPending: 13, remaining: 10.5 },
+    { earned: 100, required: 124, pending: 24, chartPending: 24, remaining: 0 },
+    { earned: 100, required: 124, pending: 30, chartPending: 24, remaining: 0 },
+    { earned: 124, required: 124, pending: 2, chartPending: 0, remaining: 0 },
+    { earned: 126, required: 124, pending: 2, chartPending: 0, remaining: 0 },
+    { earned: 0, required: 0, pending: 2, chartPending: 0, remaining: 0 },
+    { earned: 0.7, required: 0.8, pending: 0.1, chartPending: 0.1, remaining: 0 },
+  ];
+  for (const { earned, required, pending, chartPending, remaining } of cases) {
+    const chart = graduationChartCredits({
+      earnedCredits: earned,
+      requiredCredits: required,
+      inProgressCredits: pending,
+    });
+    assert.deepEqual(chart, { inProgressCredits: chartPending, remainingCredits: remaining });
+    assert.ok(chart.inProgressCredits >= 0 && chart.inProgressCredits <= pending);
+    assert.ok(chart.remainingCredits >= 0);
+    const difference =
+      chart.inProgressCredits + chart.remainingCredits - Math.max(0, required - earned);
+    assert.ok(Math.abs(difference) <= required * Number.EPSILON);
+  }
 });
 
 test("数値上は足りていても、指定科目や下位要件に不足が残っていれば内訳が未達になる", () => {

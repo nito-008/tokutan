@@ -8,6 +8,7 @@ import {
 } from "~/lib/requirements/credits";
 import { cn } from "~/lib/utils";
 import { ReviewPopover } from "./ConditionPopover";
+import { PendingCredits } from "./PendingCredits";
 
 interface CreditLineProps {
   label: string;
@@ -73,11 +74,7 @@ export const CreditLine: Component<CreditLineProps> = (props) => {
           >
             <span class="sr-only">修得済み</span>
             <span class="font-semibold">{props.credits.earnedCredits}</span>
-            <Show when={props.credits.inProgressCredits > 0}>
-              <span class="credit-pending font-semibold" title="履修中">
-                <span class="sr-only">履修中</span>+{props.credits.inProgressCredits}
-              </span>
-            </Show>
+            <PendingCredits credits={props.credits.inProgressCredits} />
             <Show when={target()}>
               {(value) => (
                 <span>
@@ -95,7 +92,9 @@ export const CreditLine: Component<CreditLineProps> = (props) => {
                 class="credit-missing col-span-full justify-self-end whitespace-nowrap rounded-md bg-destructive/10 px-2 py-1 text-xs font-bold tabular-nums @sm:col-span-1 @sm:col-start-2 @sm:row-start-1"
                 title={
                   creditShortage(props.credits) > 0
-                    ? "履修中の単位を差し引いた不足分"
+                    ? props.credits.inProgressCredits > 0
+                      ? "履修中の単位を差し引いた不足分"
+                      : "必要単位までの不足分"
                     : "合計は足りていますが、満たしていない条件があります"
                 }
               >

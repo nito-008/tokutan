@@ -10,6 +10,14 @@ export const upload = `${controls} > button`;
 const accordions = "main button[aria-expanded]:not([aria-haspopup])";
 export const widths = [320, 390, 639, 640, 1023, 1024, 1440];
 
+/**
+ * @param page 検証対象のページ
+ * @returns 成績表示を切り替えるスイッチ
+ */
+export function getGradeSwitch(page: Page): Locator {
+  return page.getByRole("switch", { name: "とくたん！/らくたん！", exact: true });
+}
+
 const csv = [
   "学籍番号,氏名,科目番号,科目名,単位数,春学期,秋学期,総合評価,科目区分,年度,備考",
   `TEST,架空,ZZ00001,${"LongCourseName1234567890".repeat(8)},1.5,-,-,D,C,2024,`,
@@ -185,7 +193,7 @@ export async function visitScreens(
       assert.equal(await trigger.getAttribute("aria-expanded"), "true", "科目明細を展開できない");
     }
 
-    const gradeSwitch = page.getByRole("switch");
+    const gradeSwitch = getGradeSwitch(page);
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
       await inspect("courses", width);

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import type { Locator, Page } from "playwright-core";
-import { controls, launchBrowser, selects, upload, visitScreens, widths } from "./ui-scenarios.ts";
+import {
+  controls,
+  getGradeSwitch,
+  launchBrowser,
+  selects,
+  upload,
+  visitScreens,
+  widths,
+} from "./ui-scenarios.ts";
 
 /**
  * @param page 検証対象のページ
@@ -266,7 +274,7 @@ async function checkAssessmentRequests(page: Page) {
     ...files.map((path) => page.waitForResponse(`**${path}`)),
     page.getByRole("option", { selected: false, disabled: false }).first().click(),
   ]);
-  await page.getByRole("switch").waitFor({ state: "attached" });
+  await getGradeSwitch(page).waitFor({ state: "attached" });
   assert.deepEqual(requests.sort(), files, "専攻の変更1回につき科目と区分を各1回取得する");
 }
 

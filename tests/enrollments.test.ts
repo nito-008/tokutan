@@ -9,6 +9,7 @@ import {
   hasUnmetBreakdown,
   reviewCourses,
 } from "../src/lib/requirements/credits";
+import { displayAssessment, graduationSummary } from "../src/lib/requirements/display";
 import {
   majorLabels,
   scenarioRecords,
@@ -98,6 +99,181 @@ for (const major of Object.keys(majorLabels) as Major[]) {
     assert.ok(surplus.status.isGraduationEligible);
   });
 }
+
+test("履修中表示を切り替えても元の記録を保持し、非表示時だけ履修中を除いて再判定する", () => {
+  const requirements: GraduationRequirements = JSON.parse(
+    readFileSync("public/data/requirements/2024-esys-ies.json", "utf8"),
+  );
+  const records = scenarioRecords(catalog, "esys-ies", "inProgress");
+  const originalRecords = structuredClone(records);
+  const input = { requirements, records, catalog, master };
+  const status = calculateRequirementStatus(requirements, records, catalog, master);
+  const assessment = { input, status };
+  const visible = displayAssessment(assessment, true);
+  assert.equal(visible, assessment);
+
+  const hidden = displayAssessment(assessment, false);
+  const completedRecords = records.filter((record) => !record.isInProgress);
+  assert.deepEqual(hidden.input.records, completedRecords);
+  assert.ok(hidden.input.records.some((record) => record.grade === "D"));
+  assert.equal(hidden.status.totalInProgressCredits, 0);
+  const expected = calculateRequirementStatus(requirements, completedRecords, catalog, master);
+  assert.deepEqual(creditTotals(hidden.status), creditTotals(expected));
+  assert.equal(displayAssessment(hidden, false), hidden);
+  assert.equal(displayAssessment(assessment, true), assessment);
+  assert.deepEqual(records, originalRecords);
+  assert.ok(status.totalInProgressCredits > 0);
+});
+
+test("卒業の見込み、内訳不足、卒業要件の充足を区別する", () => {
+  const requirements: GraduationRequirements = JSON.parse(
+    readFileSync("public/data/requirements/2024-esys-ies.json", "utf8"),
+  );
+  const assess = (scenario: Scenario) => {
+    const records = scenarioRecords(catalog, "esys-ies", scenario);
+    return {
+      input: { requirements, records, catalog, master },
+      status: calculateRequirementStatus(requirements, records, catalog, master),
+    };
+  };
+  const onTrack = assess("onTrack");
+  assert.deepEqual(graduationSummary(onTrack.status), {
+    remainingCredits: 0,
+    eligible: false,
+    projected: true,
+  });
+  assert.deepEqual(graduationSummary(displayAssessment(onTrack, false).status), {
+    remainingCredits: onTrack.status.totalInProgressCredits,
+    eligible: false,
+    projected: false,
+  });
+  const missing = assess("missingRequired");
+  assert.deepEqual(graduationSummary(missing.status), {
+    remainingCredits: 1,
+    eligible: false,
+    projected: false,
+  });
+  const recordsWithPending = missing.input.records.map((record, index) =>
+    index === 0
+      ? { ...record, grade: "履修中" as const, isPassed: false, isInProgress: true }
+      : record,
+  );
+  const missingWithPending = calculateRequirementStatus(
+    requirements,
+    recordsWithPending,
+    catalog,
+    master,
+  );
+  assert.ok(missingWithPending.totalInProgressCredits > 0);
+  assert.deepEqual(graduationSummary(missingWithPending), {
+    remainingCredits: 1,
+    eligible: false,
+    projected: false,
+  });
+  assert.deepEqual(graduationSummary(assess("shortTotal").status), {
+    remainingCredits: 9,
+    eligible: false,
+    projected: false,
+  });
+  for (const scenario of ["complete", "provisional"] as const) {
+    assert.deepEqual(graduationSummary(assess(scenario).status), {
+      remainingCredits: 0,
+      eligible: true,
+      projected: false,
+    });
+  }
+});
+
+test("指定必修と複数の科目群の不足を合計し、各区分の下限と重複させない", () => {
+  const records: UserCourseRecord[] = [
+    {
+      id: "failed",
+      courseId: "A1",
+      courseName: "指定科目A",
+      credits: 1,
+      year: 2024,
+      semester: "full",
+      grade: "D",
+      category: "A",
+      isPassed: false,
+      isInProgress: false,
+    },
+    {
+      id: "passed",
+      courseId: "A3",
+      courseName: "選択必修科目",
+      credits: 2,
+      year: 2024,
+      semester: "full",
+      grade: "A",
+      category: "A",
+      isPassed: true,
+      isInProgress: false,
+    },
+  ];
+  const date = "2026-01-01T00:00:00.000Z";
+  for (const { minCredits, expected } of [
+    { minCredits: 2, expected: 5 },
+    { minCredits: 4, expected: 6 },
+  ]) {
+    const requirements: GraduationRequirements = {
+      id: "requ_example",
+      department: "学類",
+      year: 2024,
+      totalCredits: 5,
+      version: "1.0.0",
+      createdAt: date,
+      updatedAt: date,
+      categories: [
+        {
+          id: "ctgy_required",
+          name: "必修区分",
+          subcategories: [
+            {
+              id: "sbct_required",
+              type: "required",
+              groups: [
+                {
+                  id: "grup_required",
+                  requiredCredits: 2,
+                  includeRules: {
+                    courseNames: ["指定科目A", "指定科目B"],
+                    prefixes: ["A"],
+                  },
+                  courseCredits: [1, 1],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: "ctgy_elective",
+          name: "選択区分",
+          subcategories: [
+            {
+              id: "sbct_elective",
+              type: "elective",
+              minCredits,
+              groups: [
+                { id: "grup_b", minCredits: 2, includeRules: { prefixes: ["B"] } },
+                { id: "grup_c", minCredits: 1, includeRules: { prefixes: ["C"] } },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const status = calculateRequirementStatus(requirements, records, {}, {});
+    assert.equal(status.totalEarnedCredits, 2);
+    assert.equal(status.categoryStatuses[0].requiredCredits, 2);
+    assert.equal(status.categoryStatuses[0].isSatisfied, false);
+    assert.deepEqual(graduationSummary(status), {
+      remainingCredits: expected,
+      eligible: false,
+      projected: false,
+    });
+  }
+});
 
 test("仮算入科目は必修・選択の各計と、その科目を含む見出しで一度ずつ集計する", () => {
   const requirements: GraduationRequirements = JSON.parse(

@@ -1,24 +1,31 @@
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import BookOpen from "lucide-solid/icons/book-open";
 import ChevronDown from "lucide-solid/icons/chevron-down";
-import { type Component, createSignal, For, onCleanup, Show } from "solid-js";
+import { type Component, createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import type {
   RecommendationInput,
   Recommendations,
 } from "~/lib/requirements/recommendations.worker";
 import { CourseRow } from "./CourseRow";
 
-export const CourseRecommendations: Component<{ input: RecommendationInput }> = (props) => {
+interface CourseRecommendationsProps {
+  input: RecommendationInput;
+  showInProgress: boolean;
+}
+
+export const CourseRecommendations: Component<CourseRecommendationsProps> = (props) => {
   const [results, setResults] = createSignal<Recommendations>();
   const [failed, setFailed] = createSignal(false);
   const year = () => Math.max(...Object.keys(props.input.catalog).map(Number));
+  let details: HTMLDetailsElement | undefined;
   let worker: Worker | undefined;
 
   const stop = () => {
-    worker?.terminate();
+    if (!worker) return;
+    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    worker.terminate();
     worker = undefined;
   };
-  onCleanup(stop);
 
   const fail = () => {
     stop();
@@ -47,8 +54,21 @@ export const CourseRecommendations: Component<{ input: RecommendationInput }> = 
     }
   };
 
+  createEffect(
+    on(
+      () => props.input,
+      () => {
+        onCleanup(stop);
+        setResults(undefined);
+        setFailed(false);
+        if (details?.open) search();
+      },
+    ),
+  );
+
   return (
     <details
+      ref={(element) => (details = element)}
       data-layout="recommendations"
       class="group rounded-lg border bg-muted/30 text-sm"
       onToggle={(event) => {
@@ -75,13 +95,20 @@ export const CourseRecommendations: Component<{ input: RecommendationInput }> = 
             <Show
               when={rows().length}
               fallback={
-                <p class="credit-earned">
-                  履修中の科目をすべて修得すると、卒業要件を満たす見込みです。
-                </p>
+                <Show
+                  when={props.showInProgress}
+                  fallback={<p>自動で候補を絞り込めませんでした。</p>}
+                >
+                  <p class="credit-earned">
+                    履修中の科目をすべて修得すると、卒業要件を満たす見込みです。
+                  </p>
+                </Show>
               }
             >
               <p class="text-xs text-muted-foreground">
-                履修中の科目をすべて修得した場合に残る不足です。 開講時期や履修条件は
+                {props.showInProgress
+                  ? "履修中の科目をすべて修得した場合に残る不足です。 開講時期や履修条件は"
+                  : "開講時期や履修条件は"}
                 <a
                   href="https://kdb.tsukuba.ac.jp/"
                   target="_blank"

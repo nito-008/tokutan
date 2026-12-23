@@ -39,6 +39,24 @@ export function creditShortage({
 }
 
 /**
+ * @param credits 必要単位・修得済み単位・履修中単位
+ * @returns 円グラフの履修中部分と未取得部分の単位数
+ */
+export function graduationChartCredits(
+  credits: Pick<Credits, "requiredCredits" | "earnedCredits" | "inProgressCredits">,
+) {
+  const { requiredCredits, earnedCredits, inProgressCredits } = credits;
+  const unearnedCredits = Math.max(0, requiredCredits - earnedCredits);
+  return {
+    inProgressCredits:
+      unearnedCredits > 0 && inProgressCredits - unearnedCredits <= requiredCredits * Number.EPSILON
+        ? inProgressCredits
+        : Math.min(inProgressCredits, unearnedCredits),
+    remainingCredits: creditShortage(credits),
+  };
+}
+
+/**
  * @param credits 判定済みの科目群、区分または合計
  * @returns 履修中の単位を加えると必要単位に達するが、指定科目や下位要件に不足が残るか
  */
