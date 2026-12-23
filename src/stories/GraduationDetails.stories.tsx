@@ -140,7 +140,15 @@ export const MissingRequired: Story = {
   name: "125単位でも必修不足",
   args: { scenario: "missingRequired" },
 };
+export const PendingRequired: Story = {
+  name: "125単位修得・指定必修を履修中",
+  args: { scenario: "pendingRequired" },
+};
 export const Recognized: Story = { name: "認定多数", args: { scenario: "recognized" } };
 export const Provisional: Story = { name: "仮算入で達成", args: { scenario: "provisional" } };
 export const Complete: Story = { name: "卒業達成", args: { scenario: "complete" } };
+export const CompleteWithPending: Story = {
+  name: "卒業達成・ほかの科目を履修中",
+  args: { scenario: "completeWithPending" },
+};
 export const Surplus: Story = { name: "超過", args: { scenario: "surplus" } };

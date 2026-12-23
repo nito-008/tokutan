@@ -55,6 +55,7 @@ for (const major of Object.keys(majorLabels) as Major[]) {
       ),
     );
     return {
+      input: { requirements, records, catalog, master },
       status,
       effective,
       totals: creditTotals(status),
@@ -64,7 +65,7 @@ for (const major of Object.keys(majorLabels) as Major[]) {
     };
   }
 
-  test(`${major} のStorybookで9つの異なる履修状況を確認できる`, () => {
+  test(`${major} は未履修、履修途中、合計単位不足を判定できる`, () => {
     const empty = evaluate("empty");
     assert.equal(empty.status.totalEarnedCredits, 0);
     assert.equal(empty.status.totalInProgressCredits, 0);
@@ -76,18 +77,44 @@ for (const major of Object.keys(majorLabels) as Major[]) {
     assert.ok(inProgress.status.totalInProgressCredits > 0);
     assert.ok(creditShortage(inProgress.totals[2]) > 0);
 
+    const shortTotal = evaluate("shortTotal");
+    assert.ok(shortTotal.status.categoryStatuses.every((category) => category.isSatisfied));
+    assert.equal(shortTotal.status.isGraduationEligible, false);
+    assert.ok(creditShortage(shortTotal.totals[2]) > 0);
+    assert.deepEqual(graduationSummary(shortTotal.status), {
+      remainingCredits:
+        shortTotal.status.totalRequiredCredits - shortTotal.status.totalEarnedCredits,
+      eligible: false,
+      projected: false,
+    });
+  });
+
+  test(`${major} は履修中の単位による卒業見込みと非表示時の不足を判定できる`, () => {
     const onTrack = evaluate("onTrack");
     assert.ok(onTrack.status.totalInProgressCredits > 0);
     assert.equal(onTrack.status.isGraduationEligible, false);
     assert.deepEqual(onTrack.totals.map(creditShortage), [0, 0, 0]);
     assert.ok(onTrack.totals.every((total) => !hasUnmetBreakdown(total)));
     assert.equal(onTrack.status.totalEarnedCredits + onTrack.status.totalInProgressCredits, 125);
+    assert.deepEqual(graduationSummary(onTrack.status), {
+      remainingCredits: 0,
+      eligible: false,
+      projected: true,
+    });
+    const hiddenOnTrack = displayAssessment(onTrack, false).status;
+    assert.deepEqual(graduationSummary(hiddenOnTrack), {
+      remainingCredits: onTrack.status.totalInProgressCredits,
+      eligible: false,
+      projected: false,
+    });
+    const hiddenEffective = effectiveCredits(hiddenOnTrack);
+    assert.equal(onTrack.effective.earnedCredits, hiddenEffective.earnedCredits);
+    assert.equal(onTrack.effective.inProgressCredits, onTrack.status.totalInProgressCredits);
+    assert.equal(hiddenEffective.inProgressCredits, 0);
+    assert.equal(hiddenEffective.remainingCredits, onTrack.effective.inProgressCredits);
+  });
 
-    const shortTotal = evaluate("shortTotal");
-    assert.ok(shortTotal.status.categoryStatuses.every((category) => category.isSatisfied));
-    assert.equal(shortTotal.status.isGraduationEligible, false);
-    assert.ok(creditShortage(shortTotal.totals[2]) > 0);
-
+  test(`${major} は合計単位を満たしても指定必修の未履修と履修中を区別する`, () => {
     const missingRequired = evaluate("missingRequired");
     assert.equal(missingRequired.status.totalEarnedCredits, 125);
     assert.equal(missingRequired.status.isGraduationEligible, false);
@@ -95,7 +122,49 @@ for (const major of Object.keys(majorLabels) as Major[]) {
     assert.equal(missingRequired.effective.earnedCredits, 124);
     assert.equal(missingRequired.effective.remainingCredits, 1);
     assert.equal(missingRequired.effective.surplusCredits, 1);
+    assert.deepEqual(graduationSummary(missingRequired.status), {
+      remainingCredits: 1,
+      eligible: false,
+      projected: false,
+    });
+    const recordsWithPending = missingRequired.input.records.map((record, index) =>
+      index === 0
+        ? { ...record, grade: "履修中" as const, isPassed: false, isInProgress: true }
+        : record,
+    );
+    const missingWithPending = calculateRequirementStatus(
+      requirements,
+      recordsWithPending,
+      catalog,
+      master,
+    );
+    assert.ok(missingWithPending.totalInProgressCredits > 0);
+    assert.deepEqual(graduationSummary(missingWithPending), {
+      remainingCredits: 1,
+      eligible: false,
+      projected: false,
+    });
 
+    const pendingRequired = evaluate("pendingRequired");
+    assert.equal(pendingRequired.status.totalEarnedCredits, 125);
+    assert.equal(pendingRequired.status.totalInProgressCredits, 1);
+    assert.equal(pendingRequired.effective.earnedCredits, 124);
+    assert.equal(pendingRequired.effective.inProgressCredits, 1);
+    assert.equal(pendingRequired.effective.remainingCredits, 0);
+    assert.equal(pendingRequired.effective.surplusCredits, 1);
+    assert.deepEqual(graduationSummary(pendingRequired.status), {
+      remainingCredits: 0,
+      eligible: false,
+      projected: true,
+    });
+    assert.deepEqual(graduationSummary(displayAssessment(pendingRequired, false).status), {
+      remainingCredits: 1,
+      eligible: false,
+      projected: false,
+    });
+  });
+
+  test(`${major} は認定の確定分と仮算入を区別して卒業判定する`, () => {
     const recognized = evaluate("recognized");
     const accepted = recognized.matched.filter(
       (course) => course.grade === "認" && !course.needsReview,
@@ -117,11 +186,35 @@ for (const major of Object.keys(majorLabels) as Major[]) {
     assert.equal(provisionalComplete.status.isProvisionallyEligible, true);
     assert.ok(provisionalComplete.totals.every((total) => total.isSatisfied));
     assert.ok(provisionalComplete.matched.some((course) => course.needsReview));
+    assert.deepEqual(graduationSummary(provisionalComplete.status), {
+      remainingCredits: 0,
+      eligible: true,
+      projected: false,
+    });
+  });
 
+  test(`${major} は修得済みで卒業要件を満たした場合に追加履修中と余剰を判定する`, () => {
     const complete = evaluate("complete");
     assert.equal(complete.status.totalEarnedCredits, 125);
     assert.ok(complete.status.isGraduationEligible);
     assert.ok(complete.totals.every((total) => reviewCourses(total).length === 0));
+    assert.deepEqual(graduationSummary(complete.status), {
+      remainingCredits: 0,
+      eligible: true,
+      projected: false,
+    });
+
+    const completeWithPending = evaluate("completeWithPending");
+    assert.ok(completeWithPending.status.totalInProgressCredits > 0);
+    assert.equal(completeWithPending.effective.earnedCredits, 125);
+    assert.equal(completeWithPending.effective.inProgressCredits, 0);
+    for (const on of [true, false]) {
+      assert.deepEqual(graduationSummary(displayAssessment(completeWithPending, on).status), {
+        remainingCredits: 0,
+        eligible: true,
+        projected: false,
+      });
+    }
 
     const surplus = evaluate("surplus");
     assert.ok(surplus.status.totalEarnedCredits > 125);
@@ -154,72 +247,6 @@ test("履修中表示を切り替えても元の記録を保持し、非表示�
   assert.equal(displayAssessment(assessment, true), assessment);
   assert.deepEqual(records, originalRecords);
   assert.ok(status.totalInProgressCredits > 0);
-});
-
-test("卒業の見込み、内訳不足、卒業要件の充足を区別する", () => {
-  const requirements: GraduationRequirements = JSON.parse(
-    readFileSync("public/data/requirements/2024-esys-ies.json", "utf8"),
-  );
-  const assess = (scenario: Scenario) => {
-    const records = scenarioRecords(catalog, "esys-ies", scenario);
-    return {
-      input: { requirements, records, catalog, master },
-      status: calculateRequirementStatus(requirements, records, catalog, master),
-    };
-  };
-  const onTrack = assess("onTrack");
-  assert.deepEqual(graduationSummary(onTrack.status), {
-    remainingCredits: 0,
-    eligible: false,
-    projected: true,
-  });
-  const hidden = displayAssessment(onTrack, false);
-  assert.deepEqual(graduationSummary(hidden.status), {
-    remainingCredits: onTrack.status.totalInProgressCredits,
-    eligible: false,
-    projected: false,
-  });
-  const visibleEffective = effectiveCredits(onTrack.status);
-  const hiddenEffective = effectiveCredits(hidden.status);
-  assert.equal(visibleEffective.earnedCredits, hiddenEffective.earnedCredits);
-  assert.equal(visibleEffective.inProgressCredits, onTrack.status.totalInProgressCredits);
-  assert.equal(hiddenEffective.inProgressCredits, 0);
-  assert.equal(hiddenEffective.remainingCredits, visibleEffective.inProgressCredits);
-  const missing = assess("missingRequired");
-  assert.deepEqual(graduationSummary(missing.status), {
-    remainingCredits: 1,
-    eligible: false,
-    projected: false,
-  });
-  const recordsWithPending = missing.input.records.map((record, index) =>
-    index === 0
-      ? { ...record, grade: "履修中" as const, isPassed: false, isInProgress: true }
-      : record,
-  );
-  const missingWithPending = calculateRequirementStatus(
-    requirements,
-    recordsWithPending,
-    catalog,
-    master,
-  );
-  assert.ok(missingWithPending.totalInProgressCredits > 0);
-  assert.deepEqual(graduationSummary(missingWithPending), {
-    remainingCredits: 1,
-    eligible: false,
-    projected: false,
-  });
-  assert.deepEqual(graduationSummary(assess("shortTotal").status), {
-    remainingCredits: 9,
-    eligible: false,
-    projected: false,
-  });
-  for (const scenario of ["complete", "provisional"] as const) {
-    assert.deepEqual(graduationSummary(assess(scenario).status), {
-      remainingCredits: 0,
-      eligible: true,
-      projected: false,
-    });
-  }
 });
 
 test("指定必修と複数の科目群の不足を合計し、各区分の下限と重複させない", () => {

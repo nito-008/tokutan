@@ -22,9 +22,11 @@ export type Scenario =
   | "onTrack"
   | "shortTotal"
   | "missingRequired"
+  | "pendingRequired"
   | "recognized"
   | "provisional"
   | "complete"
+  | "completeWithPending"
   | "surplus";
 
 // 判定対象のJSONから履修例を自動生成すると、必修の記載漏れまで正解としてしまう。
@@ -87,6 +89,7 @@ export function scenarioRecords(
   const byId = new Map(catalog[2026]?.map((course) => [course.id, course]));
   const ids = examples[major].join(" ").split(" ");
   const missingRequired = isCoins ? "GB19061" : "FG18101";
+  const extraCourse = "1401011";
   const provisional = isCoins ? "GA18212" : major === "esys-ies" ? "FG20222" : "FG40222";
   const surplus = isCoins
     ? ["BB11211", "BB11251"]
@@ -116,13 +119,22 @@ export function scenarioRecords(
 
   switch (scenario) {
     case "complete":
-      return ids.map((id) => record(id));
-    case "surplus":
-      return [...ids, "1401011"].map((id) => record(id));
+    case "completeWithPending":
+    case "surplus": {
+      const records = ids.map((id) => record(id));
+      if (scenario !== "complete") {
+        records.push(record(extraCourse, scenario === "surplus" ? "A" : "履修中"));
+      }
+      return records;
+    }
     case "shortTotal":
       return ids.filter((id) => !surplus.includes(id)).map((id) => record(id));
     case "missingRequired":
-      return ids.map((id) => record(id === missingRequired ? "1401011" : id));
+    case "pendingRequired": {
+      const records = ids.map((id) => record(id === missingRequired ? extraCourse : id));
+      if (scenario === "pendingRequired") records.push(record(missingRequired, "履修中"));
+      return records;
+    }
     case "provisional":
       return ids.map((id) => record(id, id === provisional ? "認" : "A"));
     case "onTrack": {

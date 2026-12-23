@@ -53,7 +53,7 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
                 </Show>
               </Match>
               <Match when={summary().projected}>
-                <span>卒業見込み</span>
+                <span class="font-keifont">そつぎょうできそう！</span>
               </Match>
               <Match when={summary().remainingCredits > 0}>
                 <span>卒業まであと&nbsp;{summary().remainingCredits}単位!</span>
