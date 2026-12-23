@@ -81,8 +81,7 @@ export const CourseRecommendations: Component<{ input: RecommendationInput }> = 
               }
             >
               <p class="text-xs text-muted-foreground">
-                履修中の科目をすべて修得した場合に残る不足です。各候補は1科目ずつ加えて判定しています。
-                開講時期や履修条件は
+                履修中の科目をすべて修得した場合に残る不足です。 開講時期や履修条件は
                 <a
                   href="https://kdb.tsukuba.ac.jp/"
                   target="_blank"
