@@ -1,12 +1,11 @@
-import { type Component, createMemo, For, Match, Show, Switch as StatusSwitch } from "solid-js";
+import { type Component, For, Match, Show, Switch as StatusSwitch } from "solid-js";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Switch, SwitchControl, SwitchLabel } from "~/components/ui/switch";
-import { creditTotals, reviewCourses } from "~/lib/requirements/credits";
+import { reviewCourses } from "~/lib/requirements/credits";
 import type { RecommendationInput } from "~/lib/requirements/recommendations.worker";
 import type { RequirementStatus } from "~/types";
 import { ReviewPopover } from "./ConditionPopover";
 import { CourseRecommendations } from "./CourseRecommendations";
-import { CreditLine } from "./CreditLine";
 import { DonutChart, getCategoryColor, remainingColor } from "./DonutChart";
 import { RequirementTree } from "./RequirementTree";
 
@@ -20,7 +19,6 @@ interface GraduationDetailsProps {
 const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
   const status = () => props.status;
   const remainingCredits = () => status().totalRequiredCredits - status().totalEarnedCredits;
-  const totals = createMemo(() => creditTotals(status()));
   const eligible = () => status().isGraduationEligible || status().isProvisionallyEligible;
 
   return (
@@ -117,18 +115,14 @@ const GraduationDetails: Component<GraduationDetailsProps> = (props) => {
             <SwitchLabel>とくたん！/らくたん！</SwitchLabel>
             <SwitchControl />
           </Switch>
+          <Show when={!eligible()}>
+            <p class="basis-full text-xs text-muted-foreground">
+              ※ 各見出しの<span class="whitespace-nowrap">「あと○単位」</span>
+              は、履修中の科目をすべて修得した場合の残りです
+            </p>
+          </Show>
         </CardHeader>
         <CardContent class="@container">
-          <div class="grid grid-cols-1 gap-y-2 text-sm font-medium">
-            <For each={totals()}>
-              {(total) => (
-                <CreditLine
-                  label={total.label === "合計" ? total.label : total.label + "計"}
-                  credits={total}
-                />
-              )}
-            </For>
-          </div>
           <Show when={!eligible()}>
             <CourseRecommendations input={props.input} />
           </Show>
